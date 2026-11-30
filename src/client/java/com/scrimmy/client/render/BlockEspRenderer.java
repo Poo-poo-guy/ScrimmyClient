@@ -115,14 +115,14 @@ public final class BlockEspRenderer implements AutoCloseable {
             long pos = visual.entry.pos;
             float x = BlockPos.getX(pos) - originX, y = BlockPos.getY(pos) - originY, z = BlockPos.getZ(pos) - originZ;
             animationAlpha = (float)visual.alpha; animationTime = visual.changedAt; animationTarget = visual.wanted ? 1 : 0;
-            int color = module.color(visual.entry.block, 0, 0);
+            int color = module.outlineColor(visual.entry.block);
             for (int v = 0; v < 8; v++) {
                 corners[v*3] = x + ((v & 1) == 0 ? -.002f : 1.002f);
                 corners[v*3+1] = y + ((v & 2) == 0 ? -.002f : 1.002f);
                 corners[v*3+2] = z + ((v & 4) == 0 ? -.002f : 1.002f);
             }
             if (fill) {
-                int fillColor = alpha(color, BlockESPModule.FILL_OPACITY);
+                int fillColor = module.fillColor(visual.entry.block);
                 for (int[] face : FACES) for (int v : face) vertex(corners[v*3], corners[v*3+1], corners[v*3+2], fillColor, 0, 0, 0, 0, 0);
             }
             if (outline) for (int[] edge : EDGES) {
@@ -131,7 +131,7 @@ public final class BlockEspRenderer implements AutoCloseable {
             }
             // Only endpoints are cached; the shader uses the current frame's steady origin.
             if (module.tracers.get()) line(x+.5f, y+.5f, z+.5f, x+.5f, y+.5f, z+.5f,
-                alpha(color, BlockESPModule.TRACER_OPACITY), (float)BlockESPModule.TRACER_WIDTH, 2000);
+                module.tracerColor(visual.entry.block), (float)BlockESPModule.TRACER_WIDTH, 2000);
         }
         bytes.flip(); upload = true; dirty = false; revision = module.cache.renderRevision();
     }
@@ -196,8 +196,15 @@ public final class BlockEspRenderer implements AutoCloseable {
         int first = -1, length = 0;
         // Far to near, coalescing adjacent cached blocks into a single draw where possible.
         for (int j = count - 1; j >= 0; j--) {
-            int index = (int)order[j] * stride;
-            int size = boxIndices + (module.tracers.get() && j < BlockESPModule.MAX_TRACERS ? 6 : 0);
+            int geometry = (int)order[j];
+            long pos = module.cache.visual(module.cache.size()-1-geometry).entry.pos;
+            boolean box = frame.boxInFront(BlockPos.getX(pos)-originX+.5f,
+                BlockPos.getY(pos)-originY+.5f, BlockPos.getZ(pos)-originZ+.5f);
+            // Behind-camera boxes have no draw range. Tracers remain eligible independently:
+            // the shader clips their camera-space segment before perspective division.
+            int index = geometry * stride + (box ? 0 : boxIndices);
+            int size = (box ? boxIndices : 0) + (module.tracers.get() && j < BlockESPModule.MAX_TRACERS ? 6 : 0);
+            if (size == 0) continue;
             if (first >= 0 && first + length == index) length += size;
             else {
                 if (first >= 0) pass.drawIndexed(0, first, length, 1);
@@ -206,7 +213,6 @@ public final class BlockEspRenderer implements AutoCloseable {
         }
         if (first >= 0) pass.drawIndexed(0, first, length, 1);
     }
-    private static int alpha(int color, double factor) { return ((int)Math.min(255, (color>>>24)*Math.max(0, factor))<<24) | (color & 0xffffff); }
     @Override public void close() {
         count = vertices = 0; dirty = true; revision = Long.MIN_VALUE;
         if (gpu != null) gpu.close(); gpu = null;
