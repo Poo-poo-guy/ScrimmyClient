@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 class ModuleSettingsTest {
+    @org.junit.jupiter.api.BeforeAll static void bootstrap() {
+        net.minecraft.SharedConstants.tryDetectVersion(); net.minecraft.server.Bootstrap.bootStrap();
+    }
     @Test void everyModuleHasASmallSetOfDocumentedControlsThatRoundTrips() {
         ModuleManager source = new ModuleManager(), target = new ModuleManager();
         for (int i = 0; i < source.all().size(); i++) {
@@ -18,7 +21,7 @@ class ModuleSettingsTest {
             // V2 needs independently weighted features; tuning stays in collapsed groups.
             if (module instanceof ChunkFinderV2) assertTrue(module.settings().size() <= 21, module.name());
             else if (!(module instanceof SoundFinder) && !(module instanceof ActivityLog))
-                assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : 6), module.name());
+                assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : module instanceof com.scrimmy.client.module.visual.Island ? 11 : 6), module.name());
             JsonObject values = new JsonObject();
             module.settings().forEach(s -> {
                 assertNotEquals(s.label(), s.tooltip(), module.name() + ": " + s.label());

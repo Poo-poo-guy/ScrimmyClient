@@ -32,6 +32,7 @@ public final class ModuleManager {
             categoryViews.put(category, Collections.unmodifiableList(entries));
         }
         register(new AutoTotem());
+        register(new com.scrimmy.client.module.visual.Island());
         register(new HitParticles());
         register(new TypingAnimation());
         register(new BlockESPModule());
