@@ -16,10 +16,21 @@ public final class Island extends Module {
     public final NumberSetting horizontal = number("horizontal", "Horizontal offset", 0, -500, 500, 1);
     public final NumberSetting scale = number("scale", "Size scale", 1, .5, 2, .05);
     public final NumberSetting speed = number("speed", "Animation speed", 1, .25, 3, .05);
-    public final ModeSetting idle = add(new ModeSetting("idle", "Idle", "Hide when idle", "Hide when idle", "Show small idle pill"));
+    public final ModeSetting idle = add(new ModeSetting("idleDisplay", "Idle display", "Always visible", "Always visible", "Hide when idle"));
     public final NumberSetting duration = number("duration", "Message duration", 4, 1, 20, .5);
     public final BooleanSetting screens = add(new BooleanSetting("screens", "Show over screens", true));
     public final BooleanSetting sound = add(new BooleanSetting("sound", "Sound", false));
+    public final ModeSetting logo = add(new ModeSetting("logo","Logo","Image","Image","Text","Off"));
+    public final BooleanSetting logoTint = add(new BooleanSetting("logoTint","Tint logo with accent color",false));
+    public final IslandKeySetting peekKey = add(new IslandKeySetting());
+    public static final String[] WIDGETS = {"Clock","FPS","Ping","Coordinates","Facing","Server","Session","Totems","Weather"};
+    public final BooleanSetting[] widgets = new BooleanSetting[9];
+    public final NumberSetting[] widgetOrder = new NumberSetting[9];
+    public final ModeSetting clockFormat, display, weatherSource;
+    public final BooleanSetting clockSeconds, allowWeather;
+    public final NumberSetting rotateSeconds, weatherRefresh;
+    public final IslandTextSetting location;
+    public final IslandWidgets idleWidgets = new IslandWidgets(this);
     public final IslandQueue queue = new IslandQueue();
     public final IslandRenderer renderer = new IslandRenderer(this);
     private final Map<String, BooleanSetting> sources = new LinkedHashMap<>();
@@ -36,11 +47,36 @@ public final class Island extends Module {
             case "horizontal" -> "Move left or right of the screen center.";
             case "scale" -> "Scale the entire pill and its text.";
             case "speed" -> "Set the speed of real-time spring transitions.";
-            case "idle" -> "Hide the bar or retain a tiny idle pill between events.";
+            case "idleDisplay" -> "Show logo and widgets between notifications, or hide while idle.";
+            case "logo" -> "Use the bundled image, accent text, or no logo.";
+            case "logoTint" -> "Multiply image RGB by the theme accent, preserving alpha.";
+            case "peekKey" -> "Bind a key to reveal all idle widgets for two seconds; Esc clears.";
             case "duration" -> "Display time used when a posted event has no duration.";
             case "screens" -> "Draw above menus and the ClickGUI; F1 always hides it.";
             case "sound" -> "Request the existing notification sound; its mute and volume settings still apply.";
             default -> "Preview the five event types in order, including an updating progress demo.";
+        });
+        group("widgetSettings","Widgets",false);
+        settings().getLast().tooltip("Choose idle widgets; lower order numbers appear first.");
+        for (int i=0;i<WIDGETS.length;i++) {
+            widgets[i] = add(new BooleanSetting("widget"+i,WIDGETS[i],i < 2));
+            widgetOrder[i] = number("widgetOrder"+i,WIDGETS[i]+" order",i+1,1,9,1);
+            widgets[i].tooltip("Show " + WIDGETS[i] + " in the idle pill.");
+            widgetOrder[i].tooltip("Position of " + WIDGETS[i] + "; lower numbers appear first.");
+        }
+        display = add(new ModeSetting("widgetDisplay","Display mode","Row","Row","Rotate"));
+        rotateSeconds = number("rotateSeconds","Rotate interval",5,2,30,1);
+        clockFormat = add(new ModeSetting("clockFormat","Clock format","24 hour","24 hour","12 hour"));
+        clockSeconds = add(new BooleanSetting("clockSeconds","Clock seconds",false));
+        weatherSource = add(new ModeSetting("weatherSource","Weather source","In-game","In-game","Real world"));
+        allowWeather = add(new BooleanSetting("allowWeather","Allow weather lookup (internet)",false));
+        location = add(new IslandTextSetting("weatherLocation","Latitude, longitude",""));
+        weatherRefresh = number("weatherRefresh","Weather refresh (minutes)",30,10,180,5);
+        for (int i=settings().size()-8;i<settings().size();i++) settings().get(i).tooltip(switch(settings().get(i).key()) {
+            case "weatherLocation" -> "Coordinates for Open-Meteo, for example 35.17, 33.36. Enter saves; Esc cancels.";
+            case "allowWeather" -> "Allow internet requests to Open-Meteo only for the enabled real-world weather widget.";
+            case "weatherRefresh" -> "Refresh at most once per interval; minimum ten minutes, with a short timeout.";
+            default -> "Configure the idle widget's format or timing.";
         });
         group("sources", "Sources", false);
         settings().getLast().tooltip("Mute individual event sources; new sources start enabled.");
@@ -58,6 +94,7 @@ public final class Island extends Module {
         return setting;
     }
     @Override protected void onSettingChanged(Setting<?> setting) {
+        if (setting == weatherSource || setting == allowWeather || setting == location || setting == weatherRefresh || (widgets.length > 8 && setting == widgets[8])) idleWidgets.cancelWeather();
         if (setting instanceof BooleanSetting b && setting.key().startsWith("source:") && !b.get())
             queue.mute(setting.label(), System.nanoTime()*1e-9);
     }
@@ -71,16 +108,18 @@ public final class Island extends Module {
     }
     @Override public void initialize() {
         IslandManager.bind(this);
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> idleWidgets.joined(client.level,System.nanoTime()*1e-9));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            queue.clear(); renderer.clear(); demoStart = -1; epoch++;
+            queue.clear(); renderer.clear(); idleWidgets.disconnected(); demoStart = -1; epoch++;
         });
     }
     @Override protected void onEnable() { epoch++; accepting = true; }
-    @Override protected void onDisable() { accepting = false; epoch++; queue.clear(); renderer.clear(); demoStart = -1; }
+    @Override protected void onDisable() { accepting = false; epoch++; queue.clear(); renderer.clear(); idleWidgets.cancelWeather(); demoStart = -1; }
     public void prepare() { renderer.prepare(); }
     @Override public void onTick(Minecraft client) {
         if (client.level == null && client.screen == null) queue.clear();
         double now = System.nanoTime()*1e-9;
+        idleWidgets.tick(client, now);
         if (demoStart >= 0) {
             float value = (float)Math.min(1, (now-demoStart)/5);
             IslandManager.post("island-demo", "Island preview", IslandQueue.Type.PROGRESS, "Mapping area", "Progress demo", null, 0, 2, value);
