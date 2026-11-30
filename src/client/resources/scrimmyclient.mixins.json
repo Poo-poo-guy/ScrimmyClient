@@ -18,6 +18,8 @@
     "MultiLineEditBoxMixin",
     "SignEditScreenMixin",
     "TextLineViewAccessor",
+    "IslandHudMixin",
+    "IslandScreenMixin",
     "NotificationHudMixin",
     "NotificationScreenMixin",
     "ActivityPacketListenerMixin",

@@ -156,7 +156,10 @@ public final class ClickGui extends Screen {
         }
         PanelLayout layout = cachedLayout;
         for (Module module : modules.all()) {
-            for (Setting<?> setting : module.settings()) animateSetting(setting);
+            for (Setting<?> setting : module.settings()) {
+                if (!controls.containsKey(setting)) controls.put(setting, new ControlVisual(setting));
+                animateSetting(setting);
+            }
             Visual v = visuals.get(module);
             v.expansion = motion(v.expandMotion, v.expanded ? 1 : 0);
             v.toggle = motion(v.toggleMotion, module.enabled() ? 1 : 0);

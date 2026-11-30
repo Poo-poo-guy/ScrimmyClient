@@ -1,0 +1,30 @@
+package com.scrimmy.client.island;
+
+import com.scrimmy.client.module.visual.Island;
+import com.scrimmy.client.module.Category;
+import com.scrimmy.client.config.SettingCodec;
+import com.google.gson.JsonObject;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class IslandSettingsTest {
+    @Test void sourceMutesAndAllControlsPersistIncludingUnknownSources() {
+        Island source = new Island(), restored = new Island();
+        assertEquals(Category.VISUAL,source.category()); assertFalse(source.enabled()); assertFalse(source.sound.get());
+        source.registerSource("DrillTrail").set(false);
+        source.style.set("Solid"); source.idle.set("Show small idle pill"); source.horizontal.set(-22.0); source.screens.set(false);
+        JsonObject settings = new JsonObject(); source.settings().forEach(s -> SettingCodec.write(settings,s));
+        restored.settings().forEach(s -> SettingCodec.read(settings,s)); restored.extraConfig(source.extraConfig());
+        assertFalse(restored.registerSource("DrillTrail").get()); assertTrue(restored.registerSource("New module").get());
+        assertEquals("Solid",restored.style.get()); assertEquals("Show small idle pill",restored.idle.get());
+        assertEquals(-22,restored.horizontal.get()); assertFalse(restored.screens.get());
+    }
+    @Test void disableClearsPendingWorkAndSourceMuteRemovesActiveMessages() {
+        Island module = new Island(); module.enabled(true); long epoch = module.epoch;
+        module.registerSource("Test");
+        module.queue.post("test","Test",IslandQueue.Type.WARNING,"Low totems","",null,1,5,0,System.nanoTime()*1e-9);
+        module.registerSource("Test").set(false); assertNull(module.queue.active);
+        module.queue.post("test","Test",IslandQueue.Type.INFO,"Test","",null,1,5,0,0);
+        module.enabled(false); assertFalse(module.accepting); assertTrue(module.epoch > epoch); assertNull(module.queue.active);
+    }
+}

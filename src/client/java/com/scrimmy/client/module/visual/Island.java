@@ -1,0 +1,99 @@
+package com.scrimmy.client.module.visual;
+
+import com.google.gson.JsonObject;
+import com.scrimmy.client.island.*;
+import com.scrimmy.client.module.Category;
+import com.scrimmy.client.module.Module;
+import com.scrimmy.client.setting.*;
+import net.minecraft.client.Minecraft;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Independent event HUD; existing modules intentionally do not post to it yet. */
+public final class Island extends Module {
+    public final ModeSetting style = add(new ModeSetting("style", "Style", "Glass", "Glass", "Solid"));
+    public final NumberSetting vertical = number("vertical", "Vertical offset", 10, 0, 300, 1);
+    public final NumberSetting horizontal = number("horizontal", "Horizontal offset", 0, -500, 500, 1);
+    public final NumberSetting scale = number("scale", "Size scale", 1, .5, 2, .05);
+    public final NumberSetting speed = number("speed", "Animation speed", 1, .25, 3, .05);
+    public final ModeSetting idle = add(new ModeSetting("idle", "Idle", "Hide when idle", "Hide when idle", "Show small idle pill"));
+    public final NumberSetting duration = number("duration", "Message duration", 4, 1, 20, .5);
+    public final BooleanSetting screens = add(new BooleanSetting("screens", "Show over screens", true));
+    public final BooleanSetting sound = add(new BooleanSetting("sound", "Sound", false));
+    public final IslandQueue queue = new IslandQueue();
+    public final IslandRenderer renderer = new IslandRenderer(this);
+    private final Map<String, BooleanSetting> sources = new LinkedHashMap<>();
+    public volatile boolean accepting;
+    public volatile long epoch;
+    private int testType;
+    private double demoStart = -1;
+    public Island() {
+        super("Island", "A glass event bar for important module messages", Category.VISUAL);
+        add(new ActionSetting("test", "Send test message", this::test));
+        for (Setting<?> setting : settings()) setting.tooltip(switch (setting.key()) {
+            case "style" -> "Choose a blurred glass surface or a solid pill.";
+            case "vertical" -> "Distance from the top in scaled GUI pixels.";
+            case "horizontal" -> "Move left or right of the screen center.";
+            case "scale" -> "Scale the entire pill and its text.";
+            case "speed" -> "Set the speed of real-time spring transitions.";
+            case "idle" -> "Hide the bar or retain a tiny idle pill between events.";
+            case "duration" -> "Display time used when a posted event has no duration.";
+            case "screens" -> "Draw above menus and the ClickGUI; F1 always hides it.";
+            case "sound" -> "Request the existing notification sound; its mute and volume settings still apply.";
+            default -> "Preview the five event types in order, including an updating progress demo.";
+        });
+        group("sources", "Sources", false);
+        settings().getLast().tooltip("Mute individual event sources; new sources start enabled.");
+    }
+    private NumberSetting number(String key, String label, double value, double min, double max, double step) {
+        return add(new NumberSetting(key, label, value, min, max, step));
+    }
+    public BooleanSetting registerSource(String source) {
+        BooleanSetting setting = sources.get(source);
+        if (setting == null) {
+            setting = add(new BooleanSetting("source:" + source, source, true));
+            setting.tooltip("Allow Island events from " + source + ".");
+            sources.put(source, setting); changed();
+        }
+        return setting;
+    }
+    @Override protected void onSettingChanged(Setting<?> setting) {
+        if (setting instanceof BooleanSetting b && setting.key().startsWith("source:") && !b.get())
+            queue.mute(setting.label(), System.nanoTime()*1e-9);
+    }
+    @Override public JsonObject extraConfig() {
+        JsonObject json = new JsonObject(); sources.forEach((name, setting) -> json.addProperty(name, setting.get())); return json;
+    }
+    @Override public void extraConfig(JsonObject json) {
+        for (var entry : json.entrySet()) {
+            try { registerSource(entry.getKey()).set(entry.getValue().getAsBoolean()); } catch (RuntimeException ignored) { }
+        }
+    }
+    @Override public void initialize() {
+        IslandManager.bind(this);
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            queue.clear(); renderer.clear(); demoStart = -1; epoch++;
+        });
+    }
+    @Override protected void onEnable() { epoch++; accepting = true; }
+    @Override protected void onDisable() { accepting = false; epoch++; queue.clear(); renderer.clear(); demoStart = -1; }
+    public void prepare() { renderer.prepare(); }
+    @Override public void onTick(Minecraft client) {
+        if (client.level == null && client.screen == null) queue.clear();
+        double now = System.nanoTime()*1e-9;
+        if (demoStart >= 0) {
+            float value = (float)Math.min(1, (now-demoStart)/5);
+            IslandManager.post("island-demo", "Island preview", IslandQueue.Type.PROGRESS, "Mapping area", "Progress demo", null, 0, 2, value);
+            if (value >= 1) demoStart = -1;
+        }
+        queue.advance(now); prepare();
+    }
+    private void test() {
+        if (!accepting) return;
+        IslandQueue.Type type = IslandQueue.Type.values()[testType++ % 5];
+        demoStart = type == IslandQueue.Type.PROGRESS ? System.nanoTime()*1e-9 : -1;
+        IslandManager.post("island-demo", "Island preview", type,
+            switch (type) { case INFO -> "New lead found"; case SUCCESS -> "Area mapped"; case WARNING -> "Low totems"; case DANGER -> "Danger nearby"; case PROGRESS -> "Mapping area"; },
+            type == IslandQueue.Type.INFO ? "" : "Island preview", null, 0, 0, 0);
+    }
+}

@@ -39,6 +39,8 @@ public final class NotificationAudio implements NotificationSound {
         pending = true;
         pendingEnabled = enabled;
     }
+    /** Reuse the existing gated sound hook for optional client event surfaces. */
+    public static NotificationSound hook() { return INSTANCE; }
     public static void flush() { INSTANCE.playPending(); }
     private void playPending() {
         if (!pending) return;
