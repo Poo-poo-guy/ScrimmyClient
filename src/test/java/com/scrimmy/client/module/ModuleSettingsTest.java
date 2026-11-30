@@ -21,7 +21,7 @@ class ModuleSettingsTest {
             // V2 needs independently weighted features; tuning stays in collapsed groups.
             if (module instanceof ChunkFinderV2) assertTrue(module.settings().size() <= 21, module.name());
             else if (!(module instanceof SoundFinder) && !(module instanceof ActivityLog))
-                assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : module instanceof com.scrimmy.client.module.visual.Island ? 11 : 6), module.name());
+                assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : module instanceof com.scrimmy.client.module.visual.Island ? 41 : 6), module.name());
             JsonObject values = new JsonObject();
             module.settings().forEach(s -> {
                 assertNotEquals(s.label(), s.tooltip(), module.name() + ": " + s.label());

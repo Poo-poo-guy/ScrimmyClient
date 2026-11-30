@@ -46,6 +46,9 @@ public final class ClickGui extends Screen {
     private final Map<GradientSetting, Integer> gradientSelection = new IdentityHashMap<>();
     private final Map<BlockListSetting, String> blockSelection = new IdentityHashMap<>();
     private BlockListSetting editingBlocks;
+    private com.scrimmy.client.island.IslandTextSetting islandText;
+    private com.scrimmy.client.island.IslandKeySetting islandKey;
+    private String islandInput = "";
     private String blockInput = "", blockStatus = "Enter ID to add; click x to remove";
     private boolean gradientPosition, scrolling;
     private final float[] hsb = new float[3];
@@ -409,6 +412,11 @@ public final class ClickGui extends Screen {
                 sy += 20;
             }
             if (!blocks.get().isEmpty()) renderColor(g, blocks.get().get(selectedBlock(blocks)), "Selected block", blocks, x, sy, w);
+        } else if (setting instanceof com.scrimmy.client.island.IslandTextSetting text) {
+            drawClipped(g, text.label(), x+5,y+4,w-10,TEXT);
+            drawClipped(g, islandText == text ? islandInput + "_" : text.get(), x+5,y+20,w-10,drawnAccent);
+        } else if (setting instanceof com.scrimmy.client.island.IslandKeySetting key) {
+            drawClipped(g, islandKey == key ? "Press a key (Esc clears)" : "Peek key: " + keyName(key.get()), x+5,y+12,w-10,TEXT);
         } else if (setting instanceof NumberSetting number) {
             String value = numberLabel(number);
             int valueWidth = ClientFonts.width(value);
@@ -555,6 +563,8 @@ public final class ClickGui extends Screen {
         }
         else if (setting instanceof GroupSetting group) group.toggle();
         else if (setting instanceof ActionSetting action) action.run();
+        else if (setting instanceof com.scrimmy.client.island.IslandTextSetting text) { islandText = text; islandInput = text.get(); }
+        else if (setting instanceof com.scrimmy.client.island.IslandKeySetting key) { islandKey = key; }
         else if (setting instanceof BooleanSetting bool) bool.toggle();
         else if (setting instanceof ModeSetting mode) {
             int row = (int)(my - y - SETTING) / 20;
@@ -655,6 +665,16 @@ public final class ClickGui extends Screen {
         return true;
     }
     @Override public boolean keyPressed(KeyEvent event) {
+        if (islandKey != null) { islandKey.set(event.key() == GLFW.GLFW_KEY_ESCAPE ? -1 : event.key()); islandKey = null; return true; }
+        if (islandText != null) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) islandText = null;
+            else if (event.key() == GLFW.GLFW_KEY_ENTER) { islandText.set(islandInput); islandText = null; }
+            else if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !islandInput.isEmpty()) islandInput = islandInput.substring(0,islandInput.length()-1);
+            else if (event.key() == GLFW.GLFW_KEY_V && (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
+                String pasted = minecraft.keyboardHandler.getClipboard(); islandInput = pasted.substring(0,Math.min(80,pasted.length()));
+            }
+            return true;
+        }
         if (editingBlocks != null) {
             if (event.key() == GLFW.GLFW_KEY_ESCAPE) editingBlocks = null;
             else if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !blockInput.isEmpty()) blockInput = blockInput.substring(0, blockInput.length() - 1);
@@ -684,6 +704,7 @@ public final class ClickGui extends Screen {
         return super.keyPressed(event);
     }
     @Override public boolean charTyped(CharacterEvent event) {
+        if (islandText != null) { if (event.codepoint() >= 32 && event.codepoint() < 127 && islandInput.length() < 80) islandInput += (char)event.codepoint(); return true; }
         if (editingBlocks == null) return super.charTyped(event);
         int code = event.codepoint();
         if (code < 128 && blockInput.length() < 160 && "abcdefghijklmnopqrstuvwxyz0123456789_:./-".indexOf(code) >= 0) blockInput += (char)code;

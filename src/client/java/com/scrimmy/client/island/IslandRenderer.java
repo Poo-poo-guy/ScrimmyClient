@@ -19,11 +19,18 @@ public final class IslandRenderer {
     private final RoundedRenderer.ReusablePanel panel = new RoundedRenderer.ReusablePanel();
     private final RoundedRenderer.ReusablePanel[] shapes = new RoundedRenderer.ReusablePanel[12];
     private final Animation width = new Animation(38), height = new Animation(20), radius = new Animation(10), reveal = new Animation();
+    private final IslandLogo logo = new IslandLogo();
+    private ClientFonts.RetainedLabel brand;
+    private final Animation notification = new Animation();
+    private final Animation detailReveal = new Animation();
+    private final Animation[] widgetWidth = new Animation[9];
     private Content current, previous;
     private ClientFonts.RetainedLabel[] counters;
     private ScreenRectangle viewport;
     private int fontRevision = -1;
     private double changedAt, lastTime;
+    private float lastProgress;
+    private boolean peekLayout;
     private IslandQueue.Message shown;
     private static final class Content {
         final String titleText, detailText;
@@ -37,11 +44,12 @@ public final class IslandRenderer {
     }
     public IslandRenderer(Island module) {
         this.module = module;
+        for(int i=0;i<widgetWidth.length;i++) widgetWidth[i]=new Animation();
         for (int i = 0; i < shapes.length; i++) shapes[i] = new RoundedRenderer.ReusablePanel();
     }
     public void clear() {
         current = previous = null; shown = null; lastTime = 0;
-        reveal.snap(0); width.snap(38); height.snap(20); radius.snap(10); blur.close();
+        notification.snap(0); detailReveal.snap(0); reveal.snap(0); width.snap(38); height.snap(20); radius.snap(10); blur.close();
     }
     public void prepare() {
         Minecraft mc = Minecraft.getInstance();
@@ -53,6 +61,7 @@ public final class IslandRenderer {
             counters = new ClientFonts.RetainedLabel[9];
             for (int i = 0; i < counters.length; i++) counters[i] = ClientFonts.retain("+" + i, false);
             fontRevision = ClientFonts.revision(); previous = null;
+            brand = ClientFonts.retain("Scrimmy",true); logo.prepare();
         }
         IslandQueue.Message message = module.queue.active;
         if (message == null) { shown = null; return; }
@@ -69,19 +78,26 @@ public final class IslandRenderer {
         if (!module.enabled() || mc.options.hideGui || mc.getOverlay() != null || (!module.screens.get() && mc.screen != null)) return;
         if (viewport == null || viewport.width() != g.guiWidth() || viewport.height() != g.guiHeight()) return;
         boolean active = module.queue.active != null && shown == module.queue.active && current != null;
-        boolean idle = module.idle.get().equals("Show small idle pill");
+        boolean idle = module.idle.get().equals("Always visible");
         double now = System.nanoTime()*1e-9, dt = lastTime == 0 ? 0 : now-lastTime; lastTime = now;
-        float opacity = Math.clamp(reveal.spring(active || idle ? 1 : 0, dt * module.speed.get(), 20, .86), 0, 1);
-        if (!active && !idle && opacity < .001) { previous = current = null; return; }
+        boolean peek = now < module.idleWidgets.peekUntil;
+        float notice = Math.clamp(notification.spring(active ? 1 : 0, dt*module.speed.get(),22,1),0,1);
+        float opacity = Math.clamp(reveal.spring(active || idle || peek ? 1 : 0, dt * module.speed.get(), 20, .86), 0, 1);
+        if (!active && !idle && !peek && opacity < .001) { previous = current = null; return; }
         double age = now-changedAt;
-        boolean compact = active && age > .16;
+        boolean compact = active;
         boolean expanded = compact && age > .42 && (!current.detailText.isEmpty() || current.type == IslandQueue.Type.PROGRESS);
         float scale = module.scale.get().floatValue();
         float available = Math.max(38, (g.guiWidth()-16)/scale);
-        float wanted = compact ? Math.min(available, Math.max(110, Math.max(current.title.width(), expanded ? current.detail.width() : 0)+64)) : 38;
+        float messageWidth = compact ? Math.min(available, Math.max(110, Math.max(current.title.width(), expanded ? current.detail.width() : 0)+64)) : 38;
+        for(int i=0;i<widgetWidth.length;i++) widgetWidth[i].spring(module.idleWidgets.widths[i],dt*module.speed.get(),22,1);
+        float idleWidth = Math.min(available,idleWidth(now,peek));
+        float wanted = idleWidth*(1-notice)+messageWidth*notice;
         float w = width.spring(wanted, dt*module.speed.get(), 19, .78);
-        float h = height.spring(expanded ? (current.type == IslandQueue.Type.PROGRESS ? 62 : 48) : compact ? 30 : 20, dt*module.speed.get(), 19, .8);
-        float r = radius.spring(expanded ? 15 : h/2, dt*module.speed.get(), 19, .82);
+        float notificationHeight = expanded ? (current.type == IslandQueue.Type.PROGRESS ? 62 : 48) : 30;
+        float idleHeight = peek ? 34+module.idleWidgets.count*17 : 30;
+        float h = height.spring(idleHeight*(1-notice)+notificationHeight*notice, dt*module.speed.get(), 19, .8);
+        float r = radius.spring(expanded || peek ? 15 : h/2, dt*module.speed.get(), 19, .82);
         int accent = ScrimmyClient.THEME.accent.get();
         int tint = active ? tint(current.type, accent) : accent;
         boolean glass = module.style.get().equals("Glass");
@@ -94,30 +110,79 @@ public final class IslandRenderer {
         panel.draw(g, Math.round(w), Math.round(h), Math.round(r), alpha(fill, opacity*(glass ? .83f : 1)),
             alpha(tint, opacity*.3f), alpha(0x50000000, opacity), viewport, glass ? blur.texture() : null);
         float blend = Math.clamp((float)((now-changedAt)/.18), 0, 1);
+        if(peek) peekLayout=true; else if(h<30.05f) peekLayout=false;
+        idleContent(g,w,h,opacity*(1-notice),now,peekLayout);
+        float contentOpacity = opacity*notice;
+        float details = Math.clamp(detailReveal.spring(expanded ? 1 : 0,dt*module.speed.get(),22,1),0,1);
         if (compact && active) {
-            if (previous != null && blend < 1) content(g, previous, w, h, opacity*(1-blend), expanded, 0);
-            content(g, current, w, h, opacity*blend, expanded, 6);
+            if (previous != null && blend < 1) content(g, previous, w, h, contentOpacity*(1-blend), details, 0);
+            content(g, current, w, h, contentOpacity*blend, details, 6);
             if (module.queue.waiting() > 1) counters[module.queue.waiting()].draw(g, w/2-23, 10, alpha(UiTokens.MUTED, opacity), viewport);
-        } else if (active) {
-            icon(g, current.icon, 0, h/2, alpha(tint, opacity), 0);
-        } else {
-            shape(g, 0, 0, h/2-2, 4, 4, 2, alpha(tint, opacity));
+        } else if (current != null && notice > .001) {
+            content(g,current,w,h,contentOpacity,details,6);
         }
-        if (expanded && current.type == IslandQueue.Type.PROGRESS) {
-            shape(g, 10, 0, h-10, Math.round(w-28), 3, 1, alpha(0xff465362, opacity));
-            shape(g, 11, -(w-28)*(1-module.queue.active.progress)/2, h-10,
-                Math.max(1, Math.round((w-28)*module.queue.active.progress)), 3, 1, alpha(tint, opacity));
+        if(active) lastProgress=module.queue.active.progress;
+        if (details > .001 && notice > .001 && current != null && current.type == IslandQueue.Type.PROGRESS) {
+            shape(g, 10, 0, h-10, Math.round(w-28), 3, 1, alpha(0xff465362, contentOpacity*details));
+            shape(g, 11, -(w-28)*(1-lastProgress)/2, h-10,
+                Math.max(1, Math.round((w-28)*lastProgress)), 3, 1, alpha(tint, contentOpacity*details));
         }
         g.pose().popMatrix();
     }
-    private void content(GuiGraphics g, Content content, float w, float h, float opacity, boolean expanded, int offset) {
+    private void content(GuiGraphics g, Content content, float w, float h, float opacity, float details, int offset) {
         if (opacity < .001) return;
         int tint = tint(content.type, ScrimmyClient.THEME.accent.get());
         icon(g, content.icon, -w/2+17, 15, alpha(tint, opacity), offset);
-        float fit = Math.min(1, (w-66)/Math.max(1, Math.max(content.title.width(), expanded ? content.detail.width() : 0)));
+        float fit = Math.min(1, Math.max(1,w-66)/Math.max(1, Math.max(content.title.width(), details > .001 ? content.detail.width() : 0)));
         g.pose().pushMatrix(); g.pose().translate(-w/2+32, 10); g.pose().scale(fit, fit);
         content.title.draw(g, 0, 0, alpha(UiTokens.TEXT, opacity), viewport);
-        if (expanded) content.detail.draw(g, 0, 17, alpha(UiTokens.MUTED, opacity), viewport);
+        if (details > .001) content.detail.draw(g, 0, 17, alpha(UiTokens.MUTED, opacity*details), viewport);
+        g.pose().popMatrix();
+    }
+    private float logoWidth() {
+        return module.logo.get().equals("Off") ? 0 : module.logo.get().equals("Image") && logo.ready ? 18*logo.aspect : brand.width();
+    }
+    private float idleWidth(double now,boolean peek) {
+        float result=logoWidth();
+        IslandWidgets widgets=module.idleWidgets;
+        for(int i=0;i<widgets.count;i++) {
+            float item=widgetWidth[widgets.order[i]].value();
+            if(peek || module.display.get().equals("Rotate")) result=Math.max(result,logoWidth()+item+14);
+            else result+=item+14;
+        }
+        return Math.max(60,result+28);
+    }
+    private void idleContent(GuiGraphics g,float w,float h,float opacity,double now,boolean peek) {
+        if(opacity<.001 || brand==null) return;
+        IslandWidgets widgets=module.idleWidgets;
+        float natural=idleWidth(now,peek), fit=Math.min(1,Math.max(1,w-16)/Math.max(1,natural-16));
+        g.pose().pushMatrix(); g.pose().translate(-w/2+14,0); g.pose().scale(fit,fit);
+        float lw=logoWidth(); int accent=ScrimmyClient.THEME.accent.get();
+        if(lw>0) {
+            if(module.logo.get().equals("Image") && logo.ready) logo.draw(g,0,6,18,alpha(module.logoTint.get() ? accent : 0xffffffff,opacity),viewport);
+            else brand.draw(g,0,10,alpha(accent,opacity),viewport);
+        }
+        float x=lw>0 ? lw+14 : 0;
+        boolean rotate=module.display.get().equals("Rotate");
+        float expansion=peek ? Math.clamp((h-30)/(4+widgets.count*17),0,1) : 0;
+        double cycle=now/module.rotateSeconds.get();
+        int selected=widgets.count==0 ? 0 : (int)((long)cycle%widgets.count);
+        float transition=(float)Math.min(1,(cycle-Math.floor(cycle))*module.rotateSeconds.get()/.25);
+        for(int i=0;i<widgets.count;i++) {
+            int index=widgets.order[i]; if(widgets.labels[index]==null) continue;
+            float a=opacity;
+            if(rotate && widgets.count>1) {
+                if(i==selected) a*=transition;
+                else if(i==(selected+widgets.count-1)%widgets.count && widgets.count>1) a*=1-transition;
+                else continue;
+            }
+            widgets.labels[index].draw(g,x,10,alpha(UiTokens.TEXT,a*(1-expansion)),viewport);
+            if(!rotate) x+=widgetWidth[index].value()+14;
+        }
+        if(expansion>.001) for(int i=0;i<widgets.count;i++) {
+            var label=widgets.expandedLabels[widgets.order[i]];
+            if(label!=null) label.draw(g,0,10+expansion*(22+i*17),alpha(UiTokens.TEXT,opacity*expansion),viewport);
+        }
         g.pose().popMatrix();
     }
     private void icon(GuiGraphics g, IslandQueue.Icon icon, float x, float y, int color, int offset) {

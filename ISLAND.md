@@ -41,7 +41,7 @@ DANGER and a five-second updating PROGRESS demo. Enable Island before pressing i
 ## Settings and lifecycle
 
 Style (Glass/Solid), Vertical offset, Horizontal offset, Size scale, Animation
-speed, Idle (Hide when idle/Show small idle pill), Message duration, Show over
+speed, Idle display (Always visible/Hide when idle), Message duration, Show over
 screens, Sound (off by default), Send test message, and a collapsed Sources group.
 Each registered or successfully posted source adds a standard BooleanSetting,
 enabled by default. Turning it off removes its active and waiting messages.
@@ -58,11 +58,11 @@ the demo; disabling also clears all rendering state. Registered sources persist.
 
 ## Rendering and reuse
 
-The minimal state shows the type icon, the compact state shows its title, and the
+The idle state shows the logo and widgets, the compact notification shows its title, and the
 expanded state adds detail/progress. Content changes crossfade for .18 seconds;
 width, height, radius and entrance use the existing analytic Animation spring
 with underdamping for a small bounce. Real monotonic frame time drives these
-springs. Idle contracts to a small pill or slides/fades away, according to Idle.
+springs. Idle returns to the logo/widget row or slides/fades away, according to Idle display.
 
 Island reuses RoundedRenderer.ReusablePanel, PanelBlur's shared capture,
 ThemeSurfaces, theme accent and ClientFonts.RetainedLabel. There is no second blur
@@ -82,7 +82,7 @@ client source set; no synced registry entry, network request or download is adde
 
 ## Validation
 
-All 208 tests and the build pass. JUnit covers key deduplication, queued updates, FIFO priority order, immediate
+All 212 tests and the build pass. JUnit covers key deduplication, queued updates, FIFO priority order, immediate
 preemption, remaining-time restoration, overflow eviction, progress sanitation,
 source muting, settings/source persistence and disable cleanup. Existing module
 settings tests now allow Island's requested controls and explicitly bootstrap
@@ -97,3 +97,57 @@ JAVA_HOME=/tmp/blockesp-jdk GRADLE_USER_HOME=/workspace/.gradle ./gradlew test b
 
 An interactive game/visual playthrough has not been performed. The in-client test
 button exercises all five content types without connecting any existing module.
+
+
+## Idle upgrade
+
+`island-idle` extends the existing Island queue, renderer, font retention and spring
+helpers. It does not add any module producers or toggle notifications. Default
+Idle display is Always visible; the retired `idle` config key is ignored. All
+other existing keys retain their meanings, including source mute persistence.
+
+The bundled logo moved without modification from
+`src/client/resources/assets/scrimmyclient/scrimmy_logo.png` to
+`src/client/resources/assets/scrimmyclient/textures/gui/scrimmy_logo.png`.
+Its resource ID is `scrimmyclient:textures/gui/scrimmy_logo.png`. A retained textured
+quad uses an explicit LINEAR sampler and preserves the PNG's aspect ratio and
+alpha. Missing/invalid resources fall back to retained accent-colored Scrimmy text.
+Logo selects Image (default), Text, or Off. Tint logo with accent color defaults off.
+
+Each widget has a toggle and an order number (1-9; ties keep the original order):
+Clock, FPS, Ping, Coordinates, Facing, Server, Session, Totems, Weather. Clock and
+FPS start enabled; the others start disabled. Widget text is sampled at most four
+times per second, and glyph layouts update only when the value or font changes.
+Clock reserves fixed space; item widths and panel dimensions animate to new widths.
+No widget formatting, text construction, enum arrays or layout creation runs in
+rendering. Widgets are text-only to keep the idle row lightweight.
+
+Clock format offers 12/24 hour and Clock seconds. Display mode selects Row or
+Rotate, with Rotate interval (2-30 seconds). Rotate crossfades one enabled widget
+at a time, reserving the widest enabled slot. Session measures monotonic time
+since joining; dimension changes do not reset it. Coordinates are rounded. Facing
+uses N/E/S/W. Server names shorten to 22 characters. Totems scans inventory,
+including offhand exactly once. All world-dependent widgets tolerate no world or
+player. Peek key is an optional standard key-capture control (Esc clears); it
+reveals all enabled widgets as a list for two seconds. Notifications retain
+priority over Peek. A separate retained label set permits Peek crossfades without
+mutating row glyph states already submitted for that frame.
+
+Weather source defaults to In-game, using local clear/rain/thunder state. Real
+world additionally requires the Weather widget on, Allow weather lookup (internet)
+on, an active world, and valid Latitude, longitude text. The text field uses Enter
+to save, Escape to cancel, and supports paste. Requests use HTTPS Open-Meteo's
+no-key current-weather API only; no geocoding, IP-location discovery or redirects.
+Weather refresh (minutes) defaults to 30, minimum 10. Requests run on a worker,
+with 3-second connect/read timeouts, a 5-second result timeout, bounded response
+reading, no retries, no logging spam, and n/a on failure. Disabling Island,
+disconnecting, or revoking weather settings invalidates pending results. The
+minimum refresh deadline survives cancellation to prevent toggle-driven spam.
+Already-authorized in-flight I/O may finish on its worker; it cannot block the
+client or render thread or publish stale content. **Default settings make no
+network request**, including while rendering the idle pill.
+
+The four added tests validate the moved PNG, default offline gating, coordinate
+validation, settings/key/order round trips and timer formatting. Existing priority,
+interruption, duplicate-key, source mute and lifecycle tests pass. No interactive
+visual playthrough or live weather request was performed for this upgrade.
