@@ -118,18 +118,27 @@ Each widget has a toggle and an order number (1-9; ties keep the original order)
 Clock, FPS, Ping, Coordinates, Facing, Server, Session, Totems, Weather. Clock and
 FPS start enabled; the others start disabled. Widget text is sampled at most four
 times per second, and glyph layouts update only when the value or font changes.
-Clock reserves fixed space; item widths and panel dimensions animate to new widths.
+Idle width uses the rendered label metrics with 14 pixels of equal spacing between
+visible items and 14 pixels of padding on each side, with a 60-pixel minimum.
+There are no fixed widget slots. Only the outer panel width springs to new targets;
+widgets remain adjacent while content changes, and spare animation space stays in
+the symmetric outer padding. The idle anchor is fixed even near the screen edge,
+where content scales to fit the space around it.
 No widget formatting, text construction, enum arrays or layout creation runs in
 rendering. Widgets are text-only to keep the idle row lightweight.
 
 Clock format offers 12/24 hour and Clock seconds. Display mode selects Row or
 Rotate, with Rotate interval (2-30 seconds). Rotate crossfades one enabled widget
-at a time, reserving the widest enabled slot. Session measures monotonic time
-since joining; dimension changes do not reset it. Coordinates are rounded. Facing
+at a time, fitting the current label (and the outgoing label during its crossfade).
+Session measures monotonic time since joining; dimension changes do not reset it.
+Coordinates are rounded. Facing
 uses N/E/S/W. Server names shorten to 22 characters. Totems scans inventory,
 including offhand exactly once. All world-dependent widgets tolerate no world or
-player. Peek key is an optional standard key-capture control (Esc clears); it
-reveals all enabled widgets as a list for two seconds. Notifications retain
+player. Unavailable entries reserve no space: local/missing ping, missing
+coordinates/facing, and unavailable or unpermitted real-world weather are omitted
+without changing their sampled strings. Peek key is an optional standard
+key-capture control (Esc clears); it reveals all available enabled widgets as a
+list for two seconds. Notifications retain
 priority over Peek. A separate retained label set permits Peek crossfades without
 mutating row glyph states already submitted for that frame.
 
@@ -151,3 +160,13 @@ The four added tests validate the moved PNG, default offline gating, coordinate
 validation, settings/key/order round trips and timer formatting. Existing priority,
 interruption, duplicate-key, source mute and lifecycle tests pass. No interactive
 visual playthrough or live weather request was performed for this upgrade.
+
+Idle-fit validation: seven layout/spring regression tests passed through a
+standalone assertion runner using the available Java 21 compiler. They cover
+measured spacing/padding, missing items and logo-only minimums, text/font width
+changes, rotation/Peek, symmetric resizing at multiple scales, and spring
+retargeting after an idle change during a notification. The full offline Gradle
+`test build -Ploom_version=1.18.4` invocation could not resolve the uncached Fabric
+Loom plugin; the project also requires Java 25, which is not installed here.
+No live weather request or interactive Minecraft validation was performed for
+the idle-fit change.

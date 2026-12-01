@@ -15,6 +15,7 @@ public final class IslandWidgets {
     public final ClientFonts.RetainedLabel[] expandedLabels = new ClientFonts.RetainedLabel[9];
     public final float[] widths = new float[9];
     public final int[] order = new int[9];
+    private final boolean[] available = new boolean[9];
     public int count;
     public double peekUntil;
     private boolean keyDown;
@@ -59,15 +60,24 @@ public final class IslandWidgets {
         }
         update(7,"Totems "+totems,reload);
         update(8,module.weatherSource.get().equals("Real world") ? weather.value : mc.level==null ? "Weather n/a" : mc.level.isThundering() ? "Thunder" : mc.level.isRaining() ? "Rain" : "Clear",reload);
+        for(int i=0;i<available.length;i++) available[i]=IslandIdleLayout.hasContent(values[i]);
+        available[2] &= info!=null && mc.getCurrentServer()!=null;
+        available[3] &= player!=null;
+        available[4] &= player!=null;
+        available[8] &= module.weatherSource.get().equals("Real world") ? lookup : mc.level!=null;
         count=0;
-        for(int i=0;i<9;i++) if(module.widgets[i].get()) {
+        for(int i=0;i<9;i++) if(module.widgets[i].get() && available[i]) {
             int slot=count++;
             while(slot>0 && module.widgetOrder[order[slot-1]].get()>module.widgetOrder[i].get()) { order[slot]=order[slot-1]; slot--; }
             order[slot]=i;
         }
     }
+    /** Retained labels already contain all font metrics, including an in-flight font fade. */
+    public void refreshWidths() {
+        for(int i=0;i<labels.length;i++) widths[i]=labels[i]==null ? 0 : labels[i].width();
+    }
     private void update(int index,String value,boolean reload) {
-        if(reload || !value.equals(values[index])) { values[index]=value; labels[index]=ClientFonts.retain(value,false); expandedLabels[index]=ClientFonts.retain(value,false); widths[index]=index==0 ? Math.max(labels[index].width(),module.clockSeconds.get() ? 88 : 65) : labels[index].width(); }
+        if(reload || !value.equals(values[index])) { values[index]=value; labels[index]=ClientFonts.retain(value,false); expandedLabels[index]=ClientFonts.retain(value,false); widths[index]=labels[index].width(); }
     }
     public static String two(int value) { return value<10 ? "0"+value : Integer.toString(value); }
     public static String elapsed(long seconds) { return seconds/3600+":"+two((int)(seconds/60%60))+":"+two((int)(seconds%60)); }
