@@ -1,5 +1,6 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.basefinding.HumanActivityAnalysis.Ranked;
 import com.scrimmy.client.module.basefinding.ChunkFinderV2;
@@ -19,6 +20,7 @@ import java.util.*;
 public final class ChunkFinderV2Renderer implements AutoCloseable {
     private final ChunkFinderV2 module;
     private final WorldOverlayRenderer geometry = new WorldOverlayRenderer("Scrimmy ChunkFinder V2");
+    private ScreenRectangle screen;
     private final PanelBlur blur = new PanelBlur();
     private final RoundedRenderer.ReusablePanel gridPanel = new RoundedRenderer.ReusablePanel();
     private final Matrix4f view = new Matrix4f(), projection = new Matrix4f();
@@ -93,8 +95,8 @@ public final class ChunkFinderV2Renderer implements AutoCloseable {
         Minecraft mc = Minecraft.getInstance();
         if (!module.enabled() || mc.level == null || mc.player == null || mc.level != module.world() || mc.options.hideGui) return;
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
-        ScreenRectangle screen = new ScreenRectangle(0,0,sw,sh);
-        blur.capture(mc,ScrimmyClient.THEME.blur.get().intValue());
+        if (screen == null || screen.width() != sw || screen.height() != sh) screen = new ScreenRectangle(0, 0, sw, sh);
+        blur.capture(mc);
         int placed = 0;
         for (Tag tag : tags) {
             if (!tag.projected || tag.alpha < .01) continue;
@@ -108,18 +110,17 @@ public final class ChunkFinderV2Renderer implements AutoCloseable {
             if (overlap || x-half < 0 || x+half > sw || y < 0 || y+height > sh) continue;
             int b = placed++*4; bounds[b] = x-half; bounds[b+1] = y; bounds[b+2] = x+half; bounds[b+3] = y+height;
             g.pose().pushMatrix(); g.pose().translate(x,y); g.pose().scale(tag.scale,tag.scale);
-            tag.panel.draw(g,tag.width,30,Math.min(15,ScrimmyClient.THEME.radius.get().intValue()+4),alpha(ThemeSurfaces.fill(),tag.alpha),
-                    alpha(ScrimmyClient.THEME.accent.get(),tag.alpha*.25),alpha(0x40000000,tag.alpha),screen,blur.texture());
-            ClientFonts.draw(g,tag.title,-ClientFonts.widthExact(tag.title)/2,4,alpha(0xffc4d3e3,tag.alpha));
+            tag.panel.surface(g, tag.width, 30, GlassStyle.radius(GlassStyle.MEDIUM), tag.alpha, screen, blur.texture());
+            ClientFonts.draw(g,tag.title,-ClientFonts.widthExact(tag.title)/2,4,alpha(GlassStyle.MUTED,tag.alpha));
             ClientFonts.draw(g,tag.text,-ClientFonts.widthExact(tag.text)/2,17,alpha(color(tag.score),tag.alpha)); g.pose().popMatrix();
         }
         if (module.grid.get()) {
             int side = 2*radius+1, cell = Math.max(2,Math.min(10,150/side)), size = side*cell;
             int w = Math.max(size+16,158), h = size+51, x = sw-w-8, y = 8;
             g.pose().pushMatrix(); g.pose().translate(x+w/2f,y);
-            gridPanel.draw(g,w,h,Math.min(12,ScrimmyClient.THEME.radius.get().intValue()),ThemeSurfaces.fill(),0x6670d6db,0x40000000,screen,blur.texture());
+            gridPanel.surface(g, w, h, GlassStyle.radius(GlassStyle.LARGE), 1, screen, blur.texture());
             g.pose().popMatrix();
-            ClientFonts.draw(g,"ChunkFinder V2  N",x+8,y+6,0xffc4d3e3);
+            ClientFonts.draw(g,"ChunkFinder V2  N",x+8,y+6,GlassStyle.MUTED);
             int gx = x+(w-size)/2, gy = y+21;
             g.fill(gx,gy,gx+size,gy+size,0x44000000);
             for (Ranked chunk : chunks) {

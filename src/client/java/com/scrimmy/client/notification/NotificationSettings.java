@@ -34,7 +34,7 @@ public final class NotificationSettings {
         source.tooltip("Show keybind changes only, or include ClickGUI and other module changes.");
         opacity.tooltip("Background opacity in glass mode; solid mode remains opaque.");
         cornerRadius.tooltip("Auto (-1): global radius for Card, fully rounded Pill. Values 0–26 override both.");
-        accentTint.tooltip("Use the accent color for enabled state text and a subtle glass tint.");
+        accentTint.tooltip("Use the accent color for the enabled state.");
         sound.tooltip("Play a UI click for a new notification or visible enabled/disabled change.");
         volume.tooltip("Notification sound volume, multiplied by Minecraft's master and UI volumes.");
         pitchVariation.tooltip("Slightly vary each click's pitch; disabled clicks always sound lower.");

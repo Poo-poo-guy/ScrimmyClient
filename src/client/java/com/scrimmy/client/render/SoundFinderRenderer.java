@@ -1,5 +1,6 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.basefinding.SoundFinder;
 import com.scrimmy.client.sound.SoundTracker;
@@ -211,7 +212,7 @@ public final class SoundFinderRenderer implements AutoCloseable {
     private void hud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (!module.enabled() || mc.level == null || mc.level != module.world() || mc.options.hideGui || screen == null || projectedCount == 0) return;
-        if (ScrimmyClient.THEME.blur.get() >= 1 && mc.screen == null) blur.capture(mc, ScrimmyClient.THEME.blur.get().intValue()); else blur.close();
+        if (ScrimmyClient.THEME.blur.get() >= 1 && mc.screen == null) blur.capture(mc); else blur.close();
         int placed = 0;
         SoundTagAnimation.Style style = SoundTagAnimation.style(module.animationStyle().get());
         for (int i=0;i<projectedCount;i++) {
@@ -234,14 +235,12 @@ public final class SoundFinderRenderer implements AutoCloseable {
             if (!v.lookTag) for(int j=0;j<placed;j++){int b=j*4;if(x+half>=placedBounds[b]&&x-half<=placedBounds[b+2]&&y+height>=placedBounds[b+1]&&y<=placedBounds[b+3]){overlap=true;break;}}
             if(overlap)continue;
             int b=placed++*4;placedBounds[b]=x-half;placedBounds[b+1]=y;placedBounds[b+2]=x+half;placedBounds[b+3]=y+height;
-            int background=ThemeSurfaces.fill();
             double glow = module.redFlagPulse().get() && v.severity == 2 ? v.animation.pulse() : 1;
-            int shadow = module.redFlagPulse().get() && v.severity == 2 ? (v.color & 0xffffff) | 0x40000000 : 0x40000000;
             g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(scaleX,scaleY);
-            v.panel.draw(g,v.width,66,Math.min(15,ScrimmyClient.THEME.radius.get().intValue()+4),
-                    alpha(background,v.tagOpacity),alpha(v.color,v.tagOpacity*.4*glow),alpha(shadow,v.tagOpacity*glow),screen,blur.texture());
+            v.panel.surface(g, v.width, 66, GlassStyle.radius(GlassStyle.MEDIUM), v.tagOpacity, screen, blur.texture());
             for(int line=0;line<v.lines.length;line++)v.text[line].draw(g,-v.widths[line]/2,6+line*12,
-                    alpha(line==0?v.color:0xffc4d3e3,v.tagOpacity*v.animation.lineAlpha(line)),screen);
+                    alpha(line == 0 ? v.color : GlassStyle.TEXT,
+                            v.tagOpacity * v.animation.lineAlpha(line) * (line == 0 ? Math.min(1, glow) : 1)),screen);
             g.pose().popMatrix();
         }
     }

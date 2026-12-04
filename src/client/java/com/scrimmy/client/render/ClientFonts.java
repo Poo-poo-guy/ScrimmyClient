@@ -5,6 +5,7 @@ import com.scrimmy.client.animation.Animation;
 import com.scrimmy.client.animation.AnimationClock;
 import com.scrimmy.client.theme.UiTokens;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -17,14 +18,15 @@ import java.util.Map;
 
 /** Shared SDF TrueType renderer with cached fractional layouts, font fades, and Inter fallback. */
 public final class ClientFonts {
+    public static final String DEFAULT_FAMILY = "Inter";
     private static final List<Family> FAMILIES = new ArrayList<>();
     private static int revision;
-    private static net.minecraft.client.gui.Font widgetFont;
+    private static Font widgetFont;
     static {
         for (var entry : com.scrimmy.client.theme.FontCatalog.entries()) register(entry.name(), entry.resource());
     }
     private ClientFonts() {}
-    public static void register(String name, String resource) { FAMILIES.add(new Family(name, resource, FAMILIES.size(), name.equals("Inter"))); }
+    public static void register(String name, String resource) { FAMILIES.add(new Family(name, resource, FAMILIES.size(), name.equals(DEFAULT_FAMILY))); }
     public static String[] names() { return FAMILIES.stream().map(f -> f.name).toArray(String[]::new); }
     public static Style selectedStyle() {
         for (Family family : FAMILIES) if (family.name.equals(ScrimmyClient.THEME.font.get())) return family.styles[0];
@@ -32,10 +34,12 @@ public final class ClientFonts {
     }
     public static Component component(String text) { return Component.literal(text).setStyle(selectedStyle()); }
     /** Text entry uses the same selected TrueType provider; the widget owns caret/selection layout. */
-    public static net.minecraft.client.gui.Font widgetFont() {
+    public static boolean usesWidgetFont(Font font) { return font == widgetFont; }
+
+    public static Font widgetFont() {
         if (widgetFont == null) {
             var provider = ((com.scrimmy.client.mixin.FontAccessor)Minecraft.getInstance().font).scrimmy$provider();
-            widgetFont = new net.minecraft.client.gui.Font(new net.minecraft.client.gui.Font.Provider() {
+            widgetFont = new Font(new Font.Provider() {
                 @Override public net.minecraft.client.gui.GlyphSource glyphs(FontDescription description) {
                     FontDescription selected = description.equals(FontDescription.DEFAULT) ? selectedStyle().getFont() : description;
                     var source = SdfFonts.source(selected);
