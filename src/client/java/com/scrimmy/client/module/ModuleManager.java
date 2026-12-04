@@ -8,6 +8,7 @@ import com.scrimmy.client.module.visual.AntiVanish;
 import com.scrimmy.client.module.visual.LogoutGhosts;
 import com.scrimmy.client.module.visual.Freecam;
 import com.scrimmy.client.module.basefinding.Basefinding;
+import com.scrimmy.client.module.basefinding.CaveAnalyzer;
 import com.scrimmy.client.module.basefinding.DrillTrail;
 import com.scrimmy.client.module.basefinding.SoundFinder;
 import com.scrimmy.client.module.basefinding.ActivityLog;
@@ -44,6 +45,7 @@ public final class ModuleManager {
         register(new DrillTrail());
         register(new SoundFinder());
         register(new ActivityLog());
+        register(new CaveAnalyzer());
     }
     private void register(Module module) {
         module.onToggle((changed, enabled, source) -> toggleListener.changed(changed, enabled, source));
