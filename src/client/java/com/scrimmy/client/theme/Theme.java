@@ -1,6 +1,7 @@
 package com.scrimmy.client.theme;
 
 import com.scrimmy.client.setting.*;
+import com.scrimmy.client.render.ClientFonts;
 import java.util.List;
 import java.util.ArrayList;
 import com.scrimmy.client.notification.NotificationSettings;
@@ -17,7 +18,7 @@ public final class Theme {
     public final NumberSetting animationSpeed = new NumberSetting("animationSpeed", "Animation Speed", 1, 0.5, 2, 0.05);
     public final ModeSetting style = new ModeSetting("style", "Style", "Glass", SurfaceStyle.names());
     public final ModeSetting animation = new ModeSetting("animation", "Animation", "Smooth", AnimationStyle.names());
-    public final ModeSetting font = new ModeSetting("font", "Font", "Inter", FontCatalog.names());
+    public final ModeSetting font = new ModeSetting("font", "Font", ClientFonts.DEFAULT_FAMILY, FontCatalog.names());
     public final NumberSetting guiScale = new NumberSetting("guiScale", "ClickGUI scale", 1, 0.75, 1.5, 0.05);
     public final NumberSetting panelWidth = new NumberSetting("panelWidth", "Panel width", 200, 160, 280, 10);
     public final BooleanSetting animations = new BooleanSetting("animations", "Animations", true);

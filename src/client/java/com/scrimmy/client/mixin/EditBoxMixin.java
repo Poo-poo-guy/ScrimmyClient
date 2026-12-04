@@ -2,10 +2,16 @@ package com.scrimmy.client.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.scrimmy.client.animation.Animation;
+import com.scrimmy.client.render.ClientFonts;
+import com.scrimmy.client.render.RoundedRenderer;
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.typing.TextAnimator;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,6 +36,23 @@ abstract class EditBoxMixin {
     @Shadow private boolean textShadow;
     @Unique private TextAnimator.State scrimmy$animation;
     @Unique private String scrimmy$label;
+
+    @Unique private Animation scrimmy$glassHover;
+
+    @WrapOperation(method = "renderWidget", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
+    private void scrimmy$background(GuiGraphics g, RenderPipeline pipeline, Identifier sprite, int x, int y,
+                                    int width, int height, Operation<Void> original) {
+        if (!ClientFonts.usesWidgetFont(font)) {
+            original.call(g, pipeline, sprite, x, y, width, height);
+            return;
+        }
+        EditBox field = (EditBox) (Object) this;
+        if (scrimmy$glassHover == null) scrimmy$glassHover = new Animation();
+        boolean hovered = field.isHovered();
+        int fill = GlassStyle.row(scrimmy$glassHover, hovered || field.isFocused(), hovered && GlassStyle.pointerDown());
+        if (field.isFocused()) fill = GlassStyle.selected(fill);
+        RoundedRenderer.rounded(g, x, y, width, height, GlassStyle.insidePanel(12), fill);
+    }
 
     @Inject(method = "renderWidget", at = @At("HEAD"))
     private void scrimmy$begin(GuiGraphics g, int mouseX, int mouseY, float delta, CallbackInfo ci) {

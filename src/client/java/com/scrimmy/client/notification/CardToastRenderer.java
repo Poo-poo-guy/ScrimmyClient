@@ -13,7 +13,7 @@ final class CardToastRenderer extends GlassToastRenderer {
                                      float state, int color, ScreenRectangle viewport) {
         g.pose().pushMatrix(); g.pose().translate(-width / 2 + 15, 17);
         float pulse = 1 + .2f * toast.pulse.value(); g.pose().scale(pulse, pulse);
-        dot.draw(g, 6, 6, 3, alpha(color, opacity), 0, 0, viewport);
+        dot.fill(g, 6, 6, 3, alpha(color, opacity), viewport);
         g.pose().popMatrix();
         float x = -width / 2 + 29;
         name(g, x, 7, width - 42, opacity, viewport);

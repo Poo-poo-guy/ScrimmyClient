@@ -3,7 +3,7 @@ package com.scrimmy.client.gui;
 import com.scrimmy.client.config.ConfigStore;
 import com.scrimmy.client.animation.*;
 import com.scrimmy.client.render.ClientFonts;
-import com.scrimmy.client.render.ThemeSurfaces;
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.theme.UiTokens;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
@@ -32,7 +32,7 @@ import java.util.Map;
 public final class ClickGui extends Screen {
     private static final int HEADER = UiTokens.HEADER, ROW = UiTokens.ROW, SETTING = UiTokens.SETTING, COLOR = UiTokens.COLOR;
     private static final String APPEARANCE = "ScrimmyClient+";
-    private static final int TEXT = UiTokens.TEXT, MUTED = UiTokens.MUTED;
+    private static final int TEXT = GlassStyle.TEXT, MUTED = GlassStyle.MUTED;
     private static final int[] PRESETS = {0xff70d6db, 0xffb693ee, 0xfff494a5, 0xffffcf78};
     private final Theme theme;
     private final ModuleManager modules;
@@ -63,7 +63,7 @@ public final class ClickGui extends Screen {
     private String[] tooltipLines = new String[0];
     private int tooltipWidth, tooltipFontRevision = -1;
     private float open, dt, scale;
-    private boolean closing;
+    private boolean closing, pointerDown;
     private Panel draggedPanel, activePanel;
     private float dragOffsetX, dragOffsetY;
     private Setting<?> activeSetting;
@@ -72,7 +72,8 @@ public final class ClickGui extends Screen {
     private Module bindingModule;
     private boolean bindingGui;
     private GuiTransform transform;
-    private int previousGameBlur = -1, drawnAccent;
+    private int drawnAccent;
+    private final Animation guiKeyHover = new Animation(), resetHover = new Animation();
     private final AnimatedColor accentMotion;
     private String tooltip;
     private float tooltipTime;
@@ -102,14 +103,9 @@ public final class ClickGui extends Screen {
         if (draggedPanel != null) draggedPanel.persistPosition();
         closing = true; activeSetting = null; activeTrack = null; draggedPanel = null; activePanel = null; scrolling = false;
     }
-    @Override public void added() {
-        previousGameBlur = minecraft.options.getMenuBackgroundBlurriness();
-        updateBlur();
-    }
     @Override public void removed() {
         if (draggedPanel != null) draggedPanel.persistPosition();
         blur.close();
-        if (previousGameBlur >= 0) minecraft.options.menuBackgroundBlurriness().set(previousGameBlur);
         config.save();
     }
     @Override public void resize(int width, int height) {
@@ -117,15 +113,9 @@ public final class ClickGui extends Screen {
         draggedPanel = null; activePanel = null; activeSetting = null; activeTrack = null; scrolling = false;
         super.resize(width, height);
     }
-    private void updateBlur() {
-        int wanted = Math.round(theme.blur.get().floatValue() * ThemeSurfaces.glass() * clamp(open, 0, 1));
-        if (minecraft.options.getMenuBackgroundBlurriness() != wanted)
-            minecraft.options.menuBackgroundBlurriness().set(wanted);
-    }
     @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float tickDelta) {
-        updateBlur();
-        if (minecraft.options.getMenuBackgroundBlurriness() >= 1 && ThemeSurfaces.glass() > .001f) blur.capture(minecraft);
-        g.fill(0, 0, width, height, fade(0x22081018));
+        blur.capture(minecraft);
+        g.fill(0, 0, width, height, fade(GlassStyle.SCRIM));
     }
 
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float tickDelta) {
@@ -187,6 +177,7 @@ public final class ClickGui extends Screen {
             panel.reveal = reveal(panel.revealMotion, closing ? panels.size() - 1 - panel.category.ordinal() : panel.category.ordinal());
             panel.layout(layout, autoY, contentHeight(panel), logicalWidth, logicalHeight);
         }
+        pointerDown = GlassStyle.pointerDown();
         Panel hovered = panelAt(mx, my);
         tooltip = null;
         g.pose().pushMatrix();
@@ -209,15 +200,9 @@ public final class ClickGui extends Screen {
     private void renderPanel(GuiGraphics g, Panel p, float mx, float my) {
         int x = p.drawX(), y = p.drawY(), w = p.width, h = p.drawHeight();
         int radius = theme.radius.get().intValue();
-        float glass = ThemeSurfaces.glass();
-        int fill = ThemeSurfaces.fill();
-        if (blur.texture() != null && glass > .001f)
-            RoundedRenderer.glass(g, x, y, w, h, radius, fade(((int)(255 * glass) << 24) | 0xffffff), blur.texture());
-        RoundedRenderer.panel(g, x, y, w, h, radius, fade(fill), fade(UiTokens.BORDER),
-            theme.glow.get().floatValue() * open * drawOpacity, theme.shadow.get().floatValue() * open * drawOpacity);
-        rounded(g, x + Math.max(4, radius), y + 1, w - Math.max(4, radius) * 2, 1, 0, 0x30ffffff);
-        p.headerHover = motion(p.hoverMotion, inside(mx, my, x, y, w, HEADER) ? 1 : 0);
-        rounded(g, x + 3, y + 3, w - 6, HEADER - 6, Math.min(radius, 8), ((int)(12 + 14 * p.headerHover) << 24) | 0xffffff);
+        RoundedRenderer.surface(g, x, y, w, h, panelRadius(), clamp(open, 0, 1) * drawOpacity, blur.texture());
+        float hover = rowState(p.hoverMotion, inside(mx, my, x, y, w, HEADER));
+        rounded(g, x + 3, y + 3, w - 6, HEADER - 6, inset(3), GlassStyle.row(hover));
         int titlePadding = w < 90 ? 4 : 9;
         if (p.category == Category.BASEFINDING && ClientFonts.width(p.category.title()) > w - 8) {
             draw(g, p.category.title().substring(0, 4), x + 5, y + 5, TEXT);
@@ -230,7 +215,6 @@ public final class ClickGui extends Screen {
         if (w >= 90) draw(g, p.state.open() ? "-" : "+", x + w - 15, y + 11, MUTED);
         int top = y + HEADER + 3, bottom = y + h - Math.max(5, radius / 2);
         if (bottom <= top) return;
-        rounded(g, x + 8, y + HEADER - 1, w - 16, 1, 0, 0x33ffffff);
         // The scissor stays inside the rounded corners; no content crosses their mask.
         g.enableScissor(x + 5, top, x + w - 5, bottom);
         g.pose().pushMatrix();
@@ -254,7 +238,7 @@ public final class ClickGui extends Screen {
                     renderSetting(g, setting, x + 9, sy, w - 18, mx, my);
                     sy += settingHeight(setting);
                 }
-                renderKeybind(g, module, x + 9, sy, w - 18);
+                renderKeybind(g, module, x + 9, sy, w - 18, mx, my);
                 g.disableScissor();
             }
             cursor += expanded;
@@ -263,14 +247,15 @@ public final class ClickGui extends Screen {
         if (p.category == Category.CLIENT) {
             float panelOpacity = drawOpacity;
             drawOpacity *= clamp(appearance.reveal, 0, 1);
-            appearance.hover = motion(appearance.hoverMotion, inside(mx, my, x + 7, cursor, w - 14, ROW) ? 1 : 0);
-            rounded(g, x + 7, cursor + 2, w - 14, ROW - 4, 6, ((int)(25 + appearance.hover * 22) << 24) | 0xffffff);
+            float hoverState = rowState(appearance.hoverMotion, hovered(g, mx, my, x + 7, cursor, w - 14, ROW));
+            rounded(g, x + 7, cursor + 2, w - 14, ROW - 4, inset(7), GlassStyle.row(hoverState));
+            int appearanceText = appearance.expanded ? drawnAccent : TEXT;
             if (ClientFonts.width(APPEARANCE) <= w - 14) {
-                draw(g, APPEARANCE, x + 7, cursor + 12, drawnAccent);
+                draw(g, APPEARANCE, x + 7, cursor + 12, appearanceText);
             } else {
                 // Wrap the name on very narrow viewports without shrinking the font.
-                drawClipped(g, APPEARANCE.substring(0, 7), x + 5, cursor + 5, w - 10, drawnAccent);
-                drawClipped(g, APPEARANCE.substring(7), x + 5, cursor + 20, w - 10, drawnAccent);
+                drawClipped(g, APPEARANCE.substring(0, 7), x + 5, cursor + 5, w - 10, appearanceText);
+                drawClipped(g, APPEARANCE.substring(7), x + 5, cursor + 20, w - 10, appearanceText);
             }
             if (inside(mx, my, x + 7, cursor, w - 14, ROW)) tooltip = APPEARANCE;
             cursor += ROW;
@@ -289,21 +274,21 @@ public final class ClickGui extends Screen {
             int trackHeight = bottom - top;
             int thumb = Math.max(12, Math.round(trackHeight * Math.min(1, trackHeight / (float)Math.max(1, p.content))));
             int thumbY = top + Math.round((trackHeight - thumb) * p.scroll / p.maxScroll());
-            rounded(g, x + w - 5, top, 2, trackHeight, 1, 0x335f7382);
-            rounded(g, x + w - 5, thumbY, 2, thumb, 1, 0xcc9cb3c2);
+            rounded(g, x + w - 5, top, 2, trackHeight, 1, GlassStyle.ROW_HOVER);
+            rounded(g, x + w - 5, thumbY, 2, thumb, 1, GlassStyle.MUTED);
         }
     }
 
     private void renderModuleRow(GuiGraphics g, Module module, Visual v, int x, int y, int w, float mx, float my) {
-        v.hover = motion(v.hoverMotion, inside(mx, my, x + 7, y, w - 14, ROW) && g.containsPointInScissor((int)(mx * transform.scale() + originX), (int)(my * transform.scale() + originY)) ? 1 : 0);
-        rounded(g, x + 7, y + 2, w - 14, ROW - 4, 6, blend(((int)(24 + 24 * v.hover) << 24) | 0xffffff, 0x28000000 | (drawnAccent & 0xffffff), v.toggle * .5f));
+        boolean hovered = hovered(g, mx, my, x + 7, y, w - 14, ROW);
+        float hover = rowState(v.hoverMotion, hovered);
+        rounded(g, x + 7, y + 2, w - 14, ROW - 4, inset(7), GlassStyle.row(hover));
         boolean narrow = w < 125;
         drawClipped(g, module.name(), x + (narrow ? 8 : 12), y + (narrow ? 5 : 12), w - (narrow ? 16 : 65), TEXT);
         int sx = narrow ? x + 12 : x + w - 43, sy = y + (narrow ? 19 : 11);
-        rounded(g, sx, sy, 24, 12, 6, blend(0xff435565, drawnAccent, v.toggle));
-        roundedSmooth(g, sx + 2 + 12 * v.toggle, sy + 2, 8, 8, 4, 0xfff5ffff);
+        toggle(g, sx, sy, v.toggle);
         if (narrow) draw(g, v.expanded ? "-" : "+", x + w - 18, y + 20, MUTED);
-        if (inside(mx, my, x + 7, y, w - 14, ROW) && g.containsPointInScissor((int)(mx * transform.scale() + originX), (int)(my * transform.scale() + originY))) tooltip = module.description();
+        if (hovered) tooltip = module.description();
     }
 
     private void renderAppearance(GuiGraphics g, int x, int y, int w, float mx, float my) {
@@ -311,18 +296,18 @@ public final class ClickGui extends Screen {
             renderSetting(g, setting, x, y, w, mx, my);
             y += settingHeight(setting);
         }
-        rounded(g, x, y + 2, w, 29, 6, blend(0x55557183, drawnAccent, guiBinding.value() * .3f));
-        drawClipped(g, bindingGui ? "Press a key..." : "GUI key: " + keyName(config.guiKey()), x + 7, y + 12, w - 14, TEXT);
+        rounded(g, x, y + 2, w, 29, inset(9), GlassStyle.row(rowState(guiKeyHover, hovered(g, mx, my, x, y, w, 35))));
+        drawClipped(g, bindingGui ? "Press a key..." : "GUI key: " + keyName(config.guiKey()), x + 7, y + 12, w - 14, blend(TEXT, drawnAccent, guiBinding.value()));
         y += 35;
-        rounded(g, x, y + 2, w, 29, 6, 0x557c5760);
+        rounded(g, x, y + 2, w, 29, inset(9), GlassStyle.row(rowState(resetHover, hovered(g, mx, my, x, y, w, 35))));
         drawClipped(g, "Reset to defaults", x + 7, y + 12, w - 14, TEXT);
     }
 
-    private void renderKeybind(GuiGraphics g, Module module, int x, int y, int w) {
+    private void renderKeybind(GuiGraphics g, Module module, int x, int y, int w, float mx, float my) {
         Visual visual = visuals.get(module);
         float state = motion(visual.bindMotion, bindingModule == module ? 1 : 0);
-        rounded(g, x, y + 2, w, 28, 6, blend(0x55557183, drawnAccent, state * .3f));
-        drawClipped(g, bindingModule == module ? "Press a key (Esc clears)" : "Key: " + keyName(module.keybind()), x + 6, y + 11, w - 12, TEXT);
+        rounded(g, x, y + 2, w, 28, inset(9), GlassStyle.row(rowState(visual.bindHover, hovered(g, mx, my, x, y, w, 32))));
+        drawClipped(g, bindingModule == module ? "Press a key (Esc clears)" : "Key: " + keyName(module.keybind()), x + 6, y + 11, w - 12, blend(TEXT, drawnAccent, state));
     }
 
     private void animateSetting(Setting<?> setting) {
@@ -343,39 +328,38 @@ public final class ClickGui extends Screen {
         g.enableScissor(x, y, x + w, y + h);
         var clip = g.scissorStack.peek();
         if (clip != null && (clip.width() <= 0 || clip.height() <= 0)) { g.disableScissor(); return; }
-        boolean hovered = inside(mx, my, x, y, w, h) && g.containsPointInScissor((int)(mx * transform.scale() + originX), (int)(my * transform.scale() + originY));
+        boolean hovered = hovered(g, mx, my, x, y, w, h);
         ControlVisual visual = controls.get(setting);
-        float hover = motion(visual.hover, hovered ? 1 : 0);
+        float hover = rowState(visual.hover, hovered(g, mx, my, x, y, w, SETTING));
         if (hovered) tooltip = setting.tooltip();
-        if (hover > 0.01f) rounded(g, x, y + 1, w, h - 2, 5, ((int)(22 * hover) << 24) | 0xffffff);
+        boolean button = setting instanceof GroupSetting || setting instanceof ActionSetting;
+        rounded(g, x, y + (button ? 3 : 1), w, Math.min(h, SETTING) - (button ? 6 : 2), inset(9), GlassStyle.row(hover));
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks) {
             var rows = ranks.module.visible();
-            drawClipped(g, "Best chunks", x + 5, y + 6, w - 10, drawnAccent);
+            drawClipped(g, "Best chunks", x + 5, y + 6, w - 10, TEXT);
             if (rows.isEmpty()) drawClipped(g, "No scores above minimum", x + 5, y + 25, w - 10, MUTED);
             for (int i = 0; i < Math.min(5, rows.size()); i++) {
                 var row = rows.get(i); int ry = y + 22 + i * 34;
-                rounded(g, x + 2, ry, w - 4, 31, 5, 0x335f7c91);
+                float rowHover = rowState(visual.rankedHover[i], hovered(g, mx, my, x + 2, ry, w - 4, 31));
+                rounded(g, x + 2, ry, w - 4, 31, inset(11), GlassStyle.row(rowHover));
                 drawClipped(g, row.x() + ", " + row.z() + "  " + Math.round(row.score()) + "/100", x + 6, ry + 3, w - 12, TEXT);
-                drawClipped(g, "Send to DrillTrail", x + 6, ry + 17, w - 12, drawnAccent);
+                drawClipped(g, "Send to DrillTrail", x + 6, ry + 17, w - 12, MUTED);
             }
         } else if (setting instanceof GroupSetting group) {
-            rounded(g, x, y + 3, w, SETTING - 6, 5, 0x335f7c91);
-            drawClipped(g, group.label(), x + 6, y + 12, w - 24, drawnAccent);
+            drawClipped(g, group.label(), x + 6, y + 12, w - 24, blend(TEXT, drawnAccent, visual.group.value()));
             draw(g, group.get() ? "-" : "+", x + w - 15, y + 12, MUTED);
         } else if (setting instanceof ActionSetting action) {
-            rounded(g, x, y + 3, w, SETTING - 6, 5, 0x55557183);
             drawClipped(g, action.label(), x + 6, y + 12, w - 12, TEXT);
             if (hovered && action.key().endsWith("Preset")) {
                 HitParticles hit = modules.find(HitParticles.class);
                 if (hit != null) tooltip = hit.presetStatus();
             }
-        } else if (setting instanceof BooleanSetting bool) {
+        } else if (setting instanceof BooleanSetting) {
             boolean narrow = w < 110;
             drawClipped(g, setting.label(), x + 5, y + 5, w - (narrow ? 10 : 42), TEXT);
             float state = visual.toggle.value();
             int sx = narrow ? x + 6 : x + w - 30, sy = y + (narrow ? 18 : 7);
-            rounded(g, sx, sy, 24, 12, 6, blend(0xff435565, drawnAccent, state));
-            roundedSmooth(g, sx + 2 + 12 * state, sy + 2, 8, 8, 4, 0xfff4ffff);
+            toggle(g, sx, sy, state);
         } else if (setting instanceof ModeSetting mode) {
             drawClipped(g, setting.label(), x + 5, y + 4, w - 24, TEXT);
             float opacity = drawOpacity;
@@ -386,8 +370,8 @@ public final class ClickGui extends Screen {
             drawOpacity = opacity;
             draw(g, controls.get(setting).expanded ? "-" : "+", x + w - 15, y + 4, MUTED);
             int sy = y + SETTING;
-            if (visual.expansion.value() > .001f) for (String option : mode.options()) {
-                option(g, option, mode.get().equals(option), controls.get(setting).options[mode.options().indexOf(option)], x, sy, w);
+            if (visual.expansion.value() > .001f) for (int i = 0; i < mode.options().size(); i++) {
+                option(g, visual, i, mode.get().equals(mode.options().get(i)), x, sy, w, mx, my);
                 sy += 20;
             }
         } else if (setting instanceof MultiSelectSetting multi) {
@@ -395,13 +379,16 @@ public final class ClickGui extends Screen {
             drawClipped(g, multi.get().size() + " selected", x + 5, y + 19, w - 10, drawnAccent);
             draw(g, controls.get(setting).expanded ? "-" : "+", x + w - 15, y + 4, MUTED);
             int sy = y + SETTING;
-            if (visual.expansion.value() > .001f) for (String option : multi.options()) { option(g, option, multi.get().contains(option), controls.get(setting).options[multi.options().indexOf(option)], x, sy, w); sy += 20; }
+            if (visual.expansion.value() > .001f) for (int i = 0; i < multi.options().size(); i++) {
+                option(g, visual, i, multi.get().contains(multi.options().get(i)), x, sy, w, mx, my);
+                sy += 20;
+            }
         } else if (setting instanceof BlockListSetting blocks) {
             drawClipped(g, blocks.label(), x + 5, y + 4, w - 24, TEXT);
             drawClipped(g, blocks.get().size() + " blocks", x + 5, y + 19, w - 10, drawnAccent);
             draw(g, controls.get(setting).expanded ? "-" : "+", x + w - 15, y + 4, MUTED);
             int sy = y + SETTING;
-            rounded(g, x + 2, sy + 1, w - 4, 22, 4, 0x55557183);
+            rounded(g, x + 2, sy + 1, w - 4, 22, inset(11), GlassStyle.ROW_HOVER);
             drawClipped(g, editingBlocks == blocks ? blockInput + "_" : "+ registry ID (Enter)", x + 5, sy + 7, w - 10, drawnAccent);
             if (hovered) tooltip = blockStatus;
             sy += 26;
@@ -432,10 +419,10 @@ public final class ClickGui extends Screen {
             int selected = selectedStop(gradient);
             for (int i = 0; i < gradient.get().size(); i++) {
                 int sx = x + 5 + i * sw;
-                rounded(g, sx, y + 39, sw - 1, 15, 3, gradient.get().get(i).color());
-                if (selected == i) RoundedRenderer.outline(g, sx, y + 39, sw - 1, 15, 3, fade(TEXT));
+                rounded(g, sx, y + 39, sw - 1, 15, GlassStyle.radius(GlassStyle.SMALL), gradient.get().get(i).color());
+                if (selected == i) RoundedRenderer.outline(g, sx, y + 39, sw - 1, 15, GlassStyle.radius(GlassStyle.SMALL), fade(drawnAccent));
             }
-            RoundedRenderer.gradient(g, x + 5, y + 22, w - 10, 9, 3, gradient.get(), eased(open));
+            RoundedRenderer.gradient(g, x + 5, y + 22, w - 10, 9, GlassStyle.radius(GlassStyle.SMALL), gradient.get(), eased(open));
             draw(g, "+", x + w - 32, y + 43, TEXT); draw(g, "-", x + w - 16, y + 43, TEXT);
             drawClipped(g, "Stop position", x + 5, y + 65, w - 10, TEXT);
             slider(g, x + 6, y + 84, w - 12, gradient.get().get(selected).position(), gradient, 4);
@@ -451,26 +438,49 @@ public final class ClickGui extends Screen {
         if (id == null || !blocks.get().containsKey(id)) id = blocks.get().isEmpty() ? "" : blocks.get().keySet().iterator().next();
         return id;
     }
-    private void option(GuiGraphics g, String text, boolean selected, Animation animation, int x, int y, int w) {
-        float state = animation.value();
-        rounded(g, x + 2, y + 1, w - 4, 18, 4, blend(0x22557183, 0x555f8b99, state));
-        drawClipped(g, (selected ? "+ " : "  ") + text, x + 5, y + 6, w - 10, blend(MUTED, drawnAccent, state));
+    private void option(GuiGraphics g, ControlVisual visual, int index, boolean selected, int x, int y, int w,
+                        float mx, float my) {
+        float state = visual.options[index].value();
+        float hover = rowState(visual.optionHover[index], hovered(g, mx, my, x + 2, y + 1, w - 4, 18));
+        int row = GlassStyle.row(hover);
+        int fill = blend(row, GlassStyle.selected(row, drawnAccent), .45f * state);
+        rounded(g, x + 2, y + 1, w - 4, 18, inset(11), fill);
+        drawClipped(g, visual.optionLabels[index * 2 + (selected ? 1 : 0)], x + 5, y + 6, w - 10,
+                blend(MUTED, drawnAccent, state));
     }
+
+    private void toggle(GuiGraphics g, int x, int y, float state) {
+        rounded(g, x, y, 24, 12, 6, blend(GlassStyle.TRACK, drawnAccent, clamp(state, 0, 1)));
+        roundedSmooth(g, x + 2 + 12 * state, y + 2, 8, 8, 4, GlassStyle.KNOB);
+    }
+
+    private int panelRadius() { return GlassStyle.radius(GlassStyle.LARGE, theme.radius.get().intValue()); }
+    private int inset(int padding) { return GlassStyle.insetRadius(panelRadius(), padding); }
+
+    private float rowState(Animation motion, boolean hovered) {
+        return GlassStyle.rowState(motion, hovered, pointerDown);
+    }
+
+    private boolean hovered(GuiGraphics g, float mx, float my, int x, int y, int w, int h) {
+        return inside(mx, my, x, y, w, h) && g.containsPointInScissor(
+                (int) (mx * transform.scale() + originX), (int) (my * transform.scale() + originY));
+    }
+
     private void renderColor(GuiGraphics g, int color, String label, Setting<?> setting, int x, int y, int w) {
         ControlVisual visual = controls.get(setting);
 
         color = visual.colorMotion.update(color, dt * theme.animationSpeed.get(), UiTokens.STATE_FREQUENCY, 1);
         drawClipped(g, label, x + 5, y + 6, w - 31, TEXT);
         Color.RGBtoHSB((color >> 16) & 255, (color >> 8) & 255, color & 255, hsb);
-        rounded(g, x + w - 23, y + 4, 18, 15, 4, 0xff63717d);
-        rounded(g, x + w - 23, y + 4, 18, 15, 4, color);
+        rounded(g, x + w - 23, y + 4, 18, 15, GlassStyle.radius(GlassStyle.SMALL), GlassStyle.TRACK);
+        rounded(g, x + w - 23, y + 4, 18, 15, GlassStyle.radius(GlassStyle.SMALL), color);
         for (int channel = 0; channel < 4; channel++) {
             draw(g, channel == 0 ? "H" : channel == 1 ? "S" : channel == 2 ? "B" : "A", x + 5, y + 28 + channel * 18, MUTED);
             slider(g, x + 17, y + 32 + channel * 18, w - 23, channel < 3 ? hsb[channel] : (color >>> 24) / 255.0, setting, channel);
         }
         int swatchWidth = Math.max(5, (w - 18) / 4);
         for (int i = 0; i < PRESETS.length; i++)
-            rounded(g, x + 5 + i * (swatchWidth + 2), y + 102, swatchWidth, 12, 3, PRESETS[i]);
+            rounded(g, x + 5 + i * (swatchWidth + 2), y + 102, swatchWidth, 12, GlassStyle.radius(GlassStyle.SMALL), PRESETS[i]);
     }
 
     private void slider(GuiGraphics g, int x, int y, int w, double fraction, Setting<?> key) {
@@ -478,11 +488,11 @@ public final class ClickGui extends Screen {
     }
     private void slider(GuiGraphics g, int x, int y, int w, double fraction, Setting<?> key, int channel) {
         if (w < 1) return;
-        rounded(g, x, y, w, 3, 1, 0x775f7382);
+        rounded(g, x, y, w, 3, 1, GlassStyle.TRACK);
         float target = (float)Math.max(0, Math.min(1, fraction));
         float value = motion(controls.get(key).fills[channel], target);
         roundedSmooth(g, x, y, Math.max(1, w * value), 3, 1, drawnAccent);
-        roundedSmooth(g, x + w * value - 3, y - 2, 6, 7, 3, 0xffe9fbff);
+        roundedSmooth(g, x + w * value - 3, y - 2, 6, 7, 3, GlassStyle.KNOB);
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -813,8 +823,8 @@ public final class ClickGui extends Screen {
         g.pose().popMatrix();
     }
     private void draw(GuiGraphics g, String value, int x, int y, int color) {
-        if ((fade(color) >>> 24) == 0) return;
-        ClientFonts.draw(g, value, x, y, fade(color));
+        int textColor = fade(GlassStyle.readableText(color));
+        if (textColor >>> 24 != 0) ClientFonts.draw(g, value, x, y, textColor);
     }
     private void drawClipped(GuiGraphics g, String value, int x, int y, int maxWidth, int color) {
         if (maxWidth <= 0) return;
@@ -845,7 +855,8 @@ public final class ClickGui extends Screen {
         int y = (int)clamp(my + 13, 5, Math.max(5, screenHeight - h - 5));
         drawOpacity = opacity;
         g.nextStratum();
-        rounded(g, x, y, w, h, 6, 0xf0223343);
+        RoundedRenderer.surface(g, x, y, w, h, GlassStyle.radius(GlassStyle.MEDIUM),
+                clamp(open, 0, 1) * opacity, blur.texture());
         for (int i = 0; i < tooltipLines.length; i++) draw(g, tooltipLines[i], x + 8, y + 7 + i * 12, TEXT);
         drawOpacity = 1;
     }
@@ -861,7 +872,7 @@ public final class ClickGui extends Screen {
     private final class Panel {
         final Category category;
         PanelState state;
-        float x, y, targetX, targetY, scroll, scrollTarget, height = HEADER, headerHover;
+        float x, y, targetX, targetY, scroll, scrollTarget, height = HEADER;
         int width, content, viewportWidth, viewportHeight;
         boolean initialized;
         float reveal;
@@ -915,9 +926,9 @@ public final class ClickGui extends Screen {
     }
     private static final class Visual {
         boolean expanded;
-        float expansion, toggle, hover, reveal;
+        float expansion, toggle, reveal;
         final Animation expandMotion = new Animation(), toggleMotion = new Animation(), hoverMotion = new Animation();
-        final Animation revealMotion = new Animation(), bindMotion = new Animation();
+        final Animation revealMotion = new Animation(), bindMotion = new Animation(), bindHover = new Animation();
     }
     private static final class ControlVisual {
         boolean expanded;
@@ -926,7 +937,8 @@ public final class ClickGui extends Screen {
         String labelText;
         final Animation expansion = new Animation(), hover = new Animation(), toggle, group, label;
         final Animation[] fills = {new Animation(), new Animation(), new Animation(), new Animation(), new Animation()};
-        final Animation[] options;
+        final Animation[] options, optionHover, rankedHover;
+        final String[] optionLabels;
         ControlVisual(Setting<?> setting) {
             int initialColor = setting instanceof ColorSetting c ? c.get()
                 : setting instanceof GradientSetting gradient ? gradient.get().getFirst().color()
@@ -937,10 +949,18 @@ public final class ClickGui extends Screen {
             label = new Animation(setting instanceof NumberSetting n ? n.get() : 0);
             int count = setting instanceof ModeSetting m ? m.options().size() : setting instanceof MultiSelectSetting m ? m.options().size() : 0;
             options = new Animation[count];
+            optionHover = new Animation[count];
+            optionLabels = new String[count * 2];
+            rankedHover = setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting
+                    ? new Animation[]{new Animation(), new Animation(), new Animation(), new Animation(), new Animation()} : null;
             for (int i = 0; i < count; i++) {
                 boolean selected = setting instanceof ModeSetting mode ? mode.options().get(i).equals(mode.get())
                     : setting instanceof MultiSelectSetting multi && multi.get().contains(multi.options().get(i));
                 options[i] = new Animation(selected ? 1 : 0);
+                optionHover[i] = new Animation();
+                String option = setting instanceof ModeSetting mode ? mode.options().get(i) : ((MultiSelectSetting) setting).options().get(i);
+                optionLabels[i * 2] = "  " + option;
+                optionLabels[i * 2 + 1] = "+ " + option;
             }
         }
     }

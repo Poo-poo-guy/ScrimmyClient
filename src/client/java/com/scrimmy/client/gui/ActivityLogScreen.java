@@ -1,5 +1,6 @@
 package com.scrimmy.client.gui;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.activity.ActivityEntry;
 import com.scrimmy.client.module.basefinding.ActivityLog;
@@ -19,6 +20,7 @@ public final class ActivityLogScreen extends Screen {
     private final ActivityLog module;
     private final Screen parent;
     private final PanelBlur blur=new PanelBlur();
+    private final GlassRows rowMotion = new GlassRows(9);
     private final SoundTagAnimation animation=new SoundTagAnimation();
     private final List<Row> rows=new ArrayList<>();
     private final String[] controls=new String[9];
@@ -40,6 +42,7 @@ public final class ActivityLogScreen extends Screen {
         x=module.panelX.get().intValue();y=module.panelY.get().intValue();w=module.panelWidth.get().intValue();h=module.panelHeight.get().intValue(); clamp();
         search=new EditBox(ClientFonts.widgetFont(),x+12,y+32,w-24,20,Component.literal("Search player name"));
         search.setHint(ClientFonts.component("Search player name")); search.setMaxLength(64); search.setValue(value);
+        rowMotion.resize(rowCount());
         search.setResponder(s->{page=0;reload();}); addRenderableWidget(search); reload();
     }
     private void clamp(){w=Math.min(w,width-8);h=Math.min(h,height-8);x=Math.clamp(x,4,Math.max(4,width-w-4));y=Math.clamp(y,4,Math.max(4,height-h-4));}
@@ -47,6 +50,7 @@ public final class ActivityLogScreen extends Screen {
     @Override public void tick(){reload();}
     private void reload() {
         if(search==null)return;
+        rowMotion.resize(rowCount());
         String query=search.getValue().strip().toLowerCase(Locale.ROOT);
         var entries=module.entries().stream().filter(e->category.equals("All")||e.category().equals(category))
                 .filter(e->dimension.equals("All")||e.dimension().equals(dimension))
@@ -73,31 +77,33 @@ public final class ActivityLogScreen extends Screen {
     }
     private static String playerName(ActivityEntry e) { int end=e.details().indexOf(" · ");return end<0?e.details():e.details().substring(0,end); }
     public static String ago(long age){long seconds=Math.max(0,age/1000);return seconds<60?seconds+"s ago":seconds<3600?seconds/60+"m ago":seconds<86400?seconds/3600+"h ago":seconds/86400+"d ago";}
-    @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta){if(ScrimmyClient.THEME.blur.get()>=1)blur.capture(minecraft);else blur.close();}
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta){blur.capture(minecraft);}
     @Override public void render(GuiGraphics g,int mx,int my,float delta){
         long now=System.nanoTime();animation.step(true,false,frame==0?0:(now-frame)/1e9,.2,.25,0);frame=now;
-        int tint=alpha(ThemeSurfaces.fill()),accent=alpha(ScrimmyClient.THEME.accent.get());
-        if(blur.texture()!=null)RoundedRenderer.glass(g,x,y,w,h,10,alpha(0xffffffff),blur.texture());
-        RoundedRenderer.panel(g,x,y,w,h,10,tint,accent,.2f,.5f);
-        ClientFonts.draw(g,"ActivityLog · drag title to move",x+12,y+12,accent);
-        ClientFonts.draw(g,"Esc to return",x+w-100,y+12,alpha(0xffa9bdcc));
+        rowMotion.frame(mx, my);
+        RoundedRenderer.surface(g, x, y, w, h, GlassStyle.radius(GlassStyle.LARGE), (float) animation.alpha(), blur.texture());
+        ClientFonts.draw(g,"ActivityLog · drag title to move",x+12,y+12,alpha(GlassStyle.TEXT));
+        ClientFonts.draw(g,"Esc to return",x+w-100,y+12,alpha(GlassStyle.MUTED));
         for(int i=0;i<5;i++)button(g,i,x+12+i*(w-24)/5,y+58,(w-24)/5-3,mx,my);
         g.enableScissor(x+10,y+88,x+w-10,y+h-50);
         for(int i=0;i<rows.size();i++) {
             Row row=rows.get(i); int ry=y+88+i*44;
-            RoundedRenderer.panel(g,x+10,ry,w-20,41,5,alpha(row.entry.id().equals(selected)?0x88648395:0x333e586c),alpha(0x228da9bc),0,0);
-            for(int j=0;j<3;j++)row.lines[j].draw(g,x+16,ry+4+j*12,alpha(j==0?module.color(module.severity(row.entry.score())):0xffc4d3e3),screen);
+            int fill = GlassStyle.row(rowMotion.row(i), rowMotion.over(x + 10, ry, w - 20, 41), rowMotion.pressed());
+            if (row.entry.id().equals(selected)) fill = GlassStyle.selected(fill);
+            RoundedRenderer.rounded(g, x + 10, ry, w - 20, 41, GlassStyle.insidePanel(10), alpha(fill));
+            for(int j=0;j<3;j++)row.lines[j].draw(g,x+16,ry+4+j*12,alpha(j==0?module.color(module.severity(row.entry.score())):GlassStyle.MUTED),screen);
         }
         g.disableScissor();
-        g.enableScissor(x+10,y+h-48,x+w-10,y+h-33);ClientFonts.draw(g,status,x+12,y+h-46,alpha(0xffa9bdcc));g.disableScissor();
+        g.enableScissor(x+10,y+h-48,x+w-10,y+h-33);ClientFonts.draw(g,status,x+12,y+h-46,alpha(GlassStyle.MUTED));g.disableScissor();
         for(int i=5;i<9;i++)button(g,i,x+12+(i-5)*(w-24)/4,y+h-28,(w-24)/4-3,mx,my);
-        ClientFonts.draw(g,"◢",x+w-10,y+h-10,accent);super.render(g,mx,my,delta);
+        ClientFonts.draw(g,"◢",x+w-10,y+h-10,alpha(GlassStyle.MUTED));super.render(g,mx,my,delta);
     }
     private int alpha(int color){return ((int)((color>>>24)*animation.alpha())<<24)|(color&0xffffff);}
     private void button(GuiGraphics g,int index,int bx,int by,int bw,int mx,int my){
         boolean hover=mx>=bx&&mx<bx+bw&&my>=by&&my<by+22;
-        RoundedRenderer.panel(g,bx,by,bw,22,5,alpha(hover?0x99648395:0x55557183),alpha(0x338da9bc),0,0);
-        g.enableScissor(bx+3,by,bx+bw-3,by+22);ClientFonts.draw(g,controls[index],bx+5,by+7,alpha(0xffedf6ff));g.disableScissor();
+        RoundedRenderer.rounded(g, bx, by, bw, 22, GlassStyle.insidePanel(12),
+                alpha(GlassStyle.row(rowMotion.button(index), hover, rowMotion.pressed())));
+        g.enableScissor(bx+3,by,bx+bw-3,by+22);ClientFonts.draw(g,controls[index],bx+5,by+7,alpha(GlassStyle.TEXT));g.disableScissor();
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice){
         if(e.button()!=0)return super.mouseClicked(e,twice);

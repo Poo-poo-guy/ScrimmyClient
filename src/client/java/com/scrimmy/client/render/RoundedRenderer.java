@@ -4,7 +4,9 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.setting.GradientSetting;
+import com.scrimmy.client.theme.GlassStyle;
 import java.util.List;
 import java.util.ArrayList;
 import net.minecraft.client.gui.GuiGraphics;
@@ -16,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 
 public final class RoundedRenderer {
+    private static final int FILL = 0, SELECTION = 1, SHADOW = 2, RIM = 3;
     private static final VertexFormat FORMAT = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION).add("Color", VertexFormatElement.COLOR)
         .add("UV0", VertexFormatElement.UV0).add("UV1", VertexFormatElement.UV1)
@@ -39,31 +42,46 @@ public final class RoundedRenderer {
 
     /** Reusable glass-style panel for moving world labels. Its owner keeps one instance per marker. */
     public static final class ReusablePanel {
-        private final PanelShape shadow = new PanelShape(2), fill = new PanelShape(0), border = new PanelShape(1);
-        private final PanelShape glass = new PanelShape(0);
-        public void draw(GuiGraphics g, int width, int height, int radius, int color, int outline, int shadowColor, ScreenRectangle viewport) {
-            draw(g, width, height, radius, color, outline, shadowColor, viewport, null);
+        private final PanelShape shadow = new PanelShape();
+        private final PanelShape fill = new PanelShape();
+        private final PanelShape rim = new PanelShape();
+
+        public void surface(GuiGraphics g, int width, int height, int radius, double opacity,
+                            ScreenRectangle viewport, TextureSetup texture) {
+            surface(g, width, height, radius, opacity, ScrimmyClient.THEME.opacity.get(), viewport, texture);
         }
-        public void draw(GuiGraphics g, int width, int height, int radius, int color, int outline, int shadowColor, ScreenRectangle viewport, TextureSetup texture) {
-            shadow.update(g, width, height, radius, shadowColor, viewport);
-            if (texture != null) {
-                glass.texture = texture;
-                glass.update(g, width, height, radius, ((int)((color >>> 24) * ThemeSurfaces.glass()) << 24) | 0xffffff, viewport);
-            }
-            fill.update(g, width, height, radius, color, viewport);
-            border.update(g, width, height, radius, outline, viewport);
+
+        public void surface(GuiGraphics g, int width, int height, int radius, double opacity, double tintOpacity,
+                            ScreenRectangle viewport, TextureSetup texture) {
+            float alpha = (float) opacity;
+            shadow.update(g, width, height, radius, shadowColor(alpha), SHADOW, viewport, null);
+            int weight = texture == null ? 0 : ThemeSurfaces.blurWeight(tintOpacity);
+            fill.update(g, width, height, radius, GlassStyle.alpha(ThemeSurfaces.tint(), alpha), weight,
+                    viewport, weight == 0 ? null : texture);
+            rim.update(g, width, height, radius, rimColor(alpha), RIM, viewport, null);
         }
+
+        public void fill(GuiGraphics g, int width, int height, int radius, int color, ScreenRectangle viewport) {
+            fill.update(g, width, height, radius, color, FILL, viewport, null);
+        }
+
         private static final class PanelShape implements GuiElementRenderState {
-            private final int kind;
             private final Matrix3x2f pose = new Matrix3x2f();
-            private int width, height, radius, color;
+            private int width, height, radius, color, kind;
             private ScreenRectangle viewport;
             private TextureSetup texture = TextureSetup.noTexture();
-            private PanelShape(int kind) { this.kind = kind; }
-            void update(GuiGraphics g, int width, int height, int radius, int color, ScreenRectangle viewport) {
-                this.width = width; this.height = height; this.radius = radius; this.color = color; this.viewport = viewport;
+            void update(GuiGraphics g, int width, int height, int radius, int color, int kind,
+                        ScreenRectangle viewport, TextureSetup texture) {
+                if (width <= 0 || height <= 0 || color >>> 24 == 0) return;
+                this.width = width;
+                this.height = height;
+                this.radius = clampRadius(radius, width, height);
+                this.color = color;
+                this.kind = kind;
+                this.viewport = viewport;
+                this.texture = texture == null ? TextureSetup.noTexture() : texture;
                 pose.set(g.pose());
-                if (kind == 2) pose.translate(0, 2);
+                if (texture == null && kind == SHADOW) pose.translate(0, GlassStyle.SHADOW_OFFSET);
                 g.guiRenderState.submitGuiElement(this);
             }
             @Override public RenderPipeline pipeline() { return texture == TextureSetup.noTexture() ? SOLID : GLASS; }
@@ -72,7 +90,7 @@ public final class RoundedRenderer {
             // A conservative cached viewport avoids constructing a moving rectangle each frame.
             @Override public ScreenRectangle bounds() { return viewport; }
             @Override public void buildVertices(VertexConsumer vertices) {
-                int pad = kind == 2 ? 8 : 1;
+                int pad = texture == TextureSetup.noTexture() && kind == SHADOW ? GlassStyle.SHADOW_SPREAD : 1;
                 vertex(vertices, -width / 2f - pad, -pad);
                 vertex(vertices, -width / 2f - pad, height + pad);
                 vertex(vertices, width / 2f + pad, height + pad);
@@ -92,28 +110,40 @@ public final class RoundedRenderer {
             .withFragmentShader(Identifier.fromNamespaceAndPath("scrimmyclient", "core/rounded"))
             .withVertexFormat(FORMAT, VertexFormat.Mode.QUADS).withDepthWrite(false);
         if (glass) builder.withSampler("Sampler0").withShaderDefine("GLASS");
+        else builder.withShaderDefine("BORDER_WIDTH", GlassStyle.BORDER_WIDTH)
+                .withShaderDefine("BORDER_TOP", GlassStyle.BORDER_TOP)
+                .withShaderDefine("BORDER_BOTTOM", GlassStyle.BORDER_BOTTOM)
+                .withShaderDefine("TOP_HIGHLIGHT", GlassStyle.TOP_HIGHLIGHT)
+                .withShaderDefine("HIGHLIGHT_DEPTH", GlassStyle.HIGHLIGHT_DEPTH)
+                .withShaderDefine("SHADOW_FALLOFF", GlassStyle.SHADOW_FALLOFF);
         return RenderPipelines.register(builder.build());
     }
 
-    public static void panel(GuiGraphics g, int x, int y, int width, int height, int radius,
-                             int fill, int border, float glow, float shadow) {
-        submit(g, x, y + 2, width, height, radius, (int)(shadow * 100) << 24, 2, TextureSetup.noTexture());
-        rounded(g, x, y, width, height, radius, fill);
-        outline(g, x, y, width, height, radius, border);
-        if (glow > 0) outline(g, x + 1, y + 1, width - 2, height - 2, Math.max(0, radius - 1),
-            ((int)(glow * 38) << 24) | (border & 0xffffff));
+    public static void surface(GuiGraphics g, int x, int y, int width, int height, int radius,
+                               float opacity, TextureSetup texture) {
+        TextureSetup none = TextureSetup.noTexture();
+        submit(g, x, y + GlassStyle.SHADOW_OFFSET, width, height, radius, shadowColor(opacity), SHADOW, none);
+        int weight = texture == null ? 0 : ThemeSurfaces.blurWeight(ScrimmyClient.THEME.opacity.get());
+        submit(g, x, y, width, height, radius, GlassStyle.alpha(ThemeSurfaces.tint(), opacity), weight,
+                weight == 0 ? none : texture);
+        submit(g, x, y, width, height, radius, rimColor(opacity), RIM, none);
+    }
+
+    private static int shadowColor(float opacity) {
+        return GlassStyle.alpha(0xff000000, opacity * GlassStyle.SHADOW_OPACITY * ScrimmyClient.THEME.shadow.get().floatValue());
+    }
+
+    private static int rimColor(float opacity) {
+        int glow = Math.round(ScrimmyClient.THEME.glow.get().floatValue() * 255);
+        return GlassStyle.alpha(0xff000000 | glow << 16, opacity);
     }
 
     public static void rounded(GuiGraphics g, int x, int y, int width, int height, int radius, int color) {
-        submit(g, x, y, width, height, radius, color, 0, TextureSetup.noTexture());
+        submit(g, x, y, width, height, radius, color, FILL, TextureSetup.noTexture());
     }
 
     public static void outline(GuiGraphics g, int x, int y, int width, int height, int radius, int color) {
-        submit(g, x, y, width, height, radius, color, 1, TextureSetup.noTexture());
-    }
-
-    public static void glass(GuiGraphics g, int x, int y, int width, int height, int radius, int color, TextureSetup texture) {
-        submit(g, x, y, width, height, radius, color, 0, texture);
+        submit(g, x, y, width, height, radius, color, SELECTION, TextureSetup.noTexture());
     }
 
     /** Each gradient segment shares the full bar's SDF coordinates, avoiding seams at stops. */
@@ -136,11 +166,15 @@ public final class RoundedRenderer {
         if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
         ScreenRectangle clip = g.scissorStack.peek();
         if (clip != null && (clip.width() <= 0 || clip.height() <= 0)) return;
-        int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
-        int padding = kind == 2 ? 8 : 1;
+        int r = clampRadius(radius, w, h);
+        int padding = texture == TextureSetup.noTexture() && kind == SHADOW ? GlassStyle.SHADOW_SPREAD : 1;
         Shape shape = next(g);
         shape.set(texture, x, y, w, h, r, color, kind, padding, x - padding, x + w + padding, color);
         g.guiRenderState.submitGuiElement(shape);
+    }
+
+    private static int clampRadius(int radius, int width, int height) {
+        return Math.clamp(radius, 0, Math.min(width, height) / 2);
     }
 
     /** Retained until frame consumption. Conservative viewport bounds require no moving rectangles. */

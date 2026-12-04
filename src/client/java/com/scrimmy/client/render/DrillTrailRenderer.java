@@ -1,5 +1,6 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.basefinding.DrillTrail;
 import com.scrimmy.client.setting.GradientSetting;
@@ -236,20 +237,18 @@ public final class DrillTrailRenderer implements AutoCloseable {
     private void hud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.level != module.world() || mc.options.hideGui || screen == null || (hintAlpha < .003 && !nametags.visible())) return;
-        if (mc.screen == null && ScrimmyClient.THEME.blur.get() >= 1) blur.capture(mc, ScrimmyClient.THEME.blur.get().intValue());
+        if (mc.screen == null && ScrimmyClient.THEME.blur.get() >= 1) blur.capture(mc);
         else blur.close();
         nametags.draw(g,mc,screen,screenWidth,screenHeight,blur);
         if(hintAlpha<.003||hint==null)return;
         hintWidth = ClientFonts.width(hint) + 22;
-        int width = Math.min(hintWidth, screenWidth - 16), accent = ScrimmyClient.THEME.accent.get();
-        int tint = ThemeSurfaces.fill();
+        int width = Math.min(hintWidth, screenWidth - 16);
         g.pose().pushMatrix(); g.pose().translate(screenWidth / 2f, screenHeight - 65 + (float)((1 - hintAlpha) * 8));
-        panel.draw(g, width, 23, Math.min(11, ScrimmyClient.THEME.radius.get().intValue() + 3), alpha(tint, hintAlpha),
-                alpha(accent, hintAlpha * .45), alpha(accent, hintAlpha * .13), screen, blur.texture());
+        panel.surface(g, width, 23, GlassStyle.radius(GlassStyle.MEDIUM), hintAlpha, screen, blur.texture());
         g.pose().translate(0, 7);
         float textScale = Math.min(1, (width - 22f) / Math.max(1, hintWidth - 22f));
         g.pose().scale(textScale, textScale);
-        ClientFonts.draw(g, hint, -hintWidth / 2f + 11, 0, alpha(0xffeaf3ff, hintAlpha));
+        ClientFonts.draw(g, hint, -hintWidth / 2f + 11, 0, alpha(GlassStyle.TEXT, hintAlpha));
         g.pose().popMatrix();
     }
     private static int alpha(int color, double factor) { return (int)Math.min(255, (color >>> 24) * Math.max(0, factor)) << 24 | (color & 0xffffff); }

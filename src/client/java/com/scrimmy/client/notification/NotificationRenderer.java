@@ -46,7 +46,7 @@ public final class NotificationRenderer {
         double dt = AnimationClock.UI.delta() * theme.animationSpeed.get();
         queue.update(System.nanoTime() * 1e-9, AnimationClock.UI.delta(), theme.animations.get(), theme.animationSpeed.get(), style);
         if (queue.size() == 0 || viewport == null || viewport.width() != g.guiWidth() || viewport.height() != g.guiHeight()) return;
-        BLUR.capture(mc, theme.blur.get().intValue());
+        BLUR.capture(mc);
         g.nextStratum();
         for (int i = 0; i < queue.size(); i++) {
             ToastQueue.Toast toast = queue.get(i);

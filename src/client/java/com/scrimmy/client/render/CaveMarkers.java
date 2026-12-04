@@ -1,5 +1,6 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.animation.AnimationClock;
 import com.scrimmy.client.cave.CaveAnalysis;
@@ -188,9 +189,9 @@ public final class CaveMarkers {
         int accent = module.color();
         if (accent >>> 24 == 0) return;
         int strength = ScrimmyClient.THEME.blur.get().intValue();
-        if (strength > 0 && mc.screen == null) blur.capture(mc, strength);
+        if (strength > 0 && mc.screen == null) blur.capture(mc);
         else blur.close();
-        int fill = ThemeSurfaces.fill(), radius = Math.min(9, ScrimmyClient.THEME.radius.get().intValue());
+        int radius = GlassStyle.radius(GlassStyle.MEDIUM);
         int drawn = 0, limit = module.maxMarkers.get().intValue();
         for (Marker marker : markers) {
             if (!marker.projected || marker.caption == null) continue;
@@ -201,10 +202,9 @@ public final class CaveMarkers {
             double opacity = marker.opacity * (accent >>> 24) / 255;
             graphics.pose().pushMatrix();
             graphics.pose().translate(marker.screenX, marker.screenY - 9);
-            marker.panel.draw(graphics, width, 18, radius, alpha(fill, opacity),
-                    alpha(accent | 0xff000000, opacity * .55), alpha(0x50000000, opacity), viewport, blur.texture());
-            marker.caption.draw(graphics, -textWidth / 2, 4, alpha(accent | 0xff000000, opacity), viewport);
-            if (distance != null) distance.draw(graphics, -textWidth / 2 + captionWidth + 7, 4, alpha(0xffeaf3ff, opacity), viewport);
+            marker.panel.surface(graphics, width, 18, radius, opacity, viewport, blur.texture());
+            marker.caption.draw(graphics, -textWidth / 2, 4, alpha(GlassStyle.readableText(accent) | 0xff000000, opacity), viewport);
+            if (distance != null) distance.draw(graphics, -textWidth / 2 + captionWidth + 7, 4, alpha(GlassStyle.TEXT, opacity), viewport);
             graphics.pose().popMatrix();
         }
     }

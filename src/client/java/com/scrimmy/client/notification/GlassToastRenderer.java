@@ -1,11 +1,11 @@
 package com.scrimmy.client.notification;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.animation.Animation;
 import com.scrimmy.client.animation.AnimationStyle;
 import com.scrimmy.client.render.ClientFonts;
 import com.scrimmy.client.render.RoundedRenderer;
-import com.scrimmy.client.render.ThemeSurfaces;
 import com.scrimmy.client.setting.GradientSetting;
 import com.scrimmy.client.theme.UiTokens;
 import net.minecraft.client.gui.GuiGraphics;
@@ -48,17 +48,13 @@ abstract class GlassToastRenderer {
         boolean animated = theme.animations.get();
         float available = Math.max(32, Math.min(260, g.guiWidth() - 24));
         float w = move(width, Math.min(desiredWidth(), available), dt, animated);
-        float glass = ThemeSurfaces.glass();
         float background = move(backgroundOpacity, settings.opacity.get(), dt, animated);
-        float corner = move(radius, settings.radius(style, theme.radius.get().intValue()), dt, animated);
+        float corner = move(radius, settings.radius(style, GlassStyle.radius(GlassStyle.MEDIUM)), dt, animated);
         float accentMix = move(tint, settings.accentTint.get() ? 1 : 0, dt, animated);
         float state = Math.clamp(toast.state.value(), 0, 1);
         int accent = theme.accent.get();
-        int stateColor = GradientSetting.mix(UiTokens.MUTED, GradientSetting.mix(UiTokens.TEXT, accent, accentMix), state);
-        int fill = ThemeSurfaces.fill();
-        int tinted = GradientSetting.mix(fill, accent, .08f * state * accentMix * glass);
-        fill = (Math.clamp(Math.round(255 * (1 - glass + glass * background)), 0, 255) << 24) | (tinted & 0xffffff);
-        int border = GradientSetting.mix(UiTokens.BORDER, accent, accentMix);
+        int stateColor = GradientSetting.mix(GlassStyle.MUTED,
+                GradientSetting.mix(GlassStyle.TEXT, GlassStyle.readableText(accent), accentMix), state);
         boolean right = settings.position.get().endsWith("Right"), bottom = settings.position.get().startsWith("Bottom");
         float x = right ? g.guiWidth() - 12 - w / 2 : 12 + w / 2;
         x += (right ? 1 : -1) * (w + 20) * (1 - reveal);
@@ -67,9 +63,7 @@ abstract class GlassToastRenderer {
         g.pose().translate(x, y);
         float zoom = 1 - motion.zoom() * (1 - opacity);
         g.pose().scale(zoom, zoom);
-        panel.draw(g, Math.round(w), style.height(), Math.round(corner), alpha(fill, opacity),
-                alpha(border, opacity * (.15f + .22f * theme.glow.get().floatValue())),
-                alpha(0x60000000, opacity * theme.shadow.get().floatValue()), viewport, texture);
+        panel.surface(g, Math.round(w), style.height(), Math.round(corner), opacity, background, viewport, texture);
         content(g, toast, w, opacity, state, stateColor, viewport);
         g.pose().popMatrix();
     }
@@ -79,13 +73,13 @@ abstract class GlassToastRenderer {
     protected final void name(GuiGraphics g, float x, float y, float room, float opacity, ScreenRectangle viewport) {
         float scale = Math.min(1, Math.max(1, room) / Math.max(1, name.width()));
         g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(scale, scale);
-        name.draw(g, 0, 0, alpha(UiTokens.TEXT, opacity), viewport);
+        name.draw(g, 0, 0, alpha(GlassStyle.TEXT, opacity), viewport);
         g.pose().popMatrix();
     }
     protected final void state(GuiGraphics g, float onX, float offX, float y, float opacity, float state,
                                int color, boolean tintOff, ScreenRectangle viewport) {
         on.draw(g, onX, y + 3 * (1 - state), alpha(color, opacity * state), viewport);
-        off.draw(g, offX, y - 3 * state, alpha(tintOff ? color : UiTokens.MUTED, opacity * (1 - state)), viewport);
+        off.draw(g, offX, y - 3 * state, alpha(tintOff ? color : GlassStyle.MUTED, opacity * (1 - state)), viewport);
     }
     private static float move(Animation animation, double target, double dt, boolean enabled) {
         if (!enabled) { animation.snap(target); return animation.value(); }

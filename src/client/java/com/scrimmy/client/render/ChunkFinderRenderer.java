@@ -1,5 +1,6 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.basefinding.BaseLikelihood;
 import com.scrimmy.client.module.basefinding.Basefinding;
@@ -187,12 +188,13 @@ public final class ChunkFinderRenderer implements AutoCloseable {
     private void hud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.options.hideGui || mc.level != module.world()) return;
-        drawToast(g, mc);
-        if (labelCount == 0) return;
+        if (labelCount == 0 && toastText == null) return;
         // One shared blur capture for every pill; reuse the client's existing blur and SDF panels.
         if (ScrimmyClient.THEME.blur.get() >= 1 && mc.screen == null)
-            blur.capture(mc, ScrimmyClient.THEME.blur.get().intValue());
+            blur.capture(mc);
         else blur.close();
+        drawToast(g);
+        if (labelCount == 0) return;
         int placed = 0, accent = ScrimmyClient.THEME.accent.get() | 0xff000000;
         // Primary is placed first, then nearer secondary labels. No marker is moved off its chunk.
         for (int pass = 0; pass < 2; pass++) for (int i = labelCount - 1; i >= 0; i--) {
@@ -214,21 +216,15 @@ public final class ChunkFinderRenderer implements AutoCloseable {
             labelBounds[b + 2] = x + half; labelBounds[b + 3] = y + height;
             g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(v.labelScale, v.labelScale);
             int scoreColor = GradientSetting.mix(0xff819ab7, accent, v.score / 100);
-            int tint = ScrimmyClient.THEME.glassTint.get();
-            int background = ThemeSurfaces.fill();
-            v.panel.draw(g, width, 30, Math.min(15, ScrimmyClient.THEME.radius.get().intValue() + 4),
-                    alpha(background, v.labelAlpha),
-                    alpha(accent, v.labelAlpha * (v.primary ? .6 : .25)),
-                    alpha(v.primary ? (accent & 0xffffff) | 0x44000000 : 0x40000000, v.labelAlpha),
-                    screen, blur.texture());
+            v.panel.surface(g, width, 30, GlassStyle.radius(GlassStyle.MEDIUM), v.labelAlpha, screen, blur.texture());
             ClientFonts.draw(g, v.label, -ClientFonts.widthExact(v.label) / 2f, 4,
-                    alpha(0xffc4d3e3, v.labelAlpha));
+                    alpha(GlassStyle.MUTED, v.labelAlpha));
             ClientFonts.draw(g, v.text, -ClientFonts.widthExact(v.text) / 2f, 17, alpha(scoreColor, v.labelAlpha));
             g.pose().popMatrix();
         }
     }
 
-    private void drawToast(GuiGraphics g, Minecraft mc) {
+    private void drawToast(GuiGraphics g) {
         if (toastText == null || !module.active() || screen == null) return;
         double age = (System.nanoTime() - toastTime) / 1_000_000_000.0;
         if (age > 5) { toastText = null; return; }
@@ -237,10 +233,9 @@ public final class ChunkFinderRenderer implements AutoCloseable {
         int width = Math.min(toastWidth, screenWidth - 16);
         float x = screenWidth - width / 2f - 8 + (float)((1 - opacity) * (width + 8));
         g.pose().pushMatrix(); g.pose().translate(x, 12);
-        toastPanel.draw(g, width, 34, 8, alpha(0xe0152231, opacity),
-                alpha(ScrimmyClient.THEME.accent.get(), opacity * .5), alpha(0x40000000, opacity), screen);
-        ClientFonts.draw(g, "ChunkFinder", -width / 2f + 10, 5, alpha(ScrimmyClient.THEME.accent.get(), opacity));
-        ClientFonts.draw(g, toastText, -width / 2f + 10, 20, alpha(0xffedf6ff, opacity));
+        toastPanel.surface(g, width, 34, GlassStyle.radius(GlassStyle.MEDIUM), opacity, screen, blur.texture());
+        ClientFonts.draw(g, "ChunkFinder", -width / 2f + 10, 5, alpha(GlassStyle.TEXT, opacity));
+        ClientFonts.draw(g, toastText, -width / 2f + 10, 20, alpha(GlassStyle.TEXT, opacity));
         g.pose().popMatrix();
     }
 

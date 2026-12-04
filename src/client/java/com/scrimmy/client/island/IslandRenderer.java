@@ -1,12 +1,12 @@
 package com.scrimmy.client.island;
 
+import com.scrimmy.client.setting.GradientSetting;
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.animation.Animation;
 import com.scrimmy.client.module.visual.Island;
 import com.scrimmy.client.notification.NotificationAudio;
 import com.scrimmy.client.render.*;
-import com.scrimmy.client.setting.GradientSetting;
-import com.scrimmy.client.theme.UiTokens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -99,18 +99,17 @@ public final class IslandRenderer {
         float notificationHeight = expanded ? (current.type == IslandQueue.Type.PROGRESS ? 62 : 48) : 30;
         float idleHeight = peek ? 34+module.idleWidgets.count*17 : 30;
         float h = height.spring(idleHeight*(1-notice)+notificationHeight*notice, dt*module.speed.get(), 19, .8);
-        float r = radius.spring(expanded || peek ? 15 : h/2, dt*module.speed.get(), 19, .82);
+        float r = radius.spring(Math.min(h / 2, GlassStyle.radius(GlassStyle.LARGE)), dt*module.speed.get(), 19, .82);
         int accent = ScrimmyClient.THEME.accent.get();
         int tint = active ? tint(current.type, accent) : accent;
         boolean glass = module.style.get().equals("Glass");
-        if (glass) blur.capture(mc, ScrimmyClient.THEME.blur.get().intValue());
+        if (glass) blur.capture(mc);
+        else blur.close();
         g.nextStratum(); g.pose().pushMatrix();
         float x = active || notice > .001 ? Math.clamp(g.guiWidth()/2f + module.horizontal.get().floatValue(), w*scale/2+4, Math.max(w*scale/2+4, g.guiWidth()-w*scale/2-4)) : anchor;
         float y = Math.min(module.vertical.get().floatValue(), Math.max(0, g.guiHeight()-h*scale-4)) - (1-opacity)*24;
         g.pose().translate(x, y); g.pose().scale(scale, scale);
-        int fill = GradientSetting.mix(glass ? ThemeSurfaces.fill() : 0xff171c24, tint, .1f);
-        panel.draw(g, Math.round(w), Math.round(h), Math.round(r), alpha(fill, opacity*(glass ? .83f : 1)),
-            alpha(tint, opacity*.3f), alpha(0x50000000, opacity), viewport, glass ? blur.texture() : null);
+        panel.surface(g, Math.round(w), Math.round(h), Math.round(r), opacity, viewport, blur.texture());
         float blend = Math.clamp((float)((now-changedAt)/.18), 0, 1);
         if(peek) peekLayout=true; else if(h<30.05f) peekLayout=false;
         idleContent(g,w,h,opacity*(1-notice),peekLayout);
@@ -119,13 +118,13 @@ public final class IslandRenderer {
         if (compact && active) {
             if (previous != null && blend < 1) content(g, previous, w, h, contentOpacity*(1-blend), details, 0);
             content(g, current, w, h, contentOpacity*blend, details, 6);
-            if (module.queue.waiting() > 1) counters[module.queue.waiting()].draw(g, w/2-23, 10, alpha(UiTokens.MUTED, opacity), viewport);
+            if (module.queue.waiting() > 1) counters[module.queue.waiting()].draw(g, w/2-23, 10, alpha(GlassStyle.MUTED, opacity), viewport);
         } else if (current != null && notice > .001) {
             content(g,current,w,h,contentOpacity,details,6);
         }
         if(active) lastProgress=module.queue.active.progress;
         if (details > .001 && notice > .001 && current != null && current.type == IslandQueue.Type.PROGRESS) {
-            shape(g, 10, 0, h-10, Math.round(w-28), 3, 1, alpha(0xff465362, contentOpacity*details));
+            shape(g, 10, 0, h-10, Math.round(w-28), 3, 1, alpha(GlassStyle.TRACK, contentOpacity*details));
             shape(g, 11, -(w-28)*(1-lastProgress)/2, h-10,
                 Math.max(1, Math.round((w-28)*lastProgress)), 3, 1, alpha(tint, contentOpacity*details));
         }
@@ -137,8 +136,8 @@ public final class IslandRenderer {
         icon(g, content.icon, -w/2+17, 15, alpha(tint, opacity), offset);
         float fit = Math.min(1, Math.max(1,w-66)/Math.max(1, Math.max(content.title.width(), details > .001 ? content.detail.width() : 0)));
         g.pose().pushMatrix(); g.pose().translate(-w/2+32, 10); g.pose().scale(fit, fit);
-        content.title.draw(g, 0, 0, alpha(UiTokens.TEXT, opacity), viewport);
-        if (details > .001) content.detail.draw(g, 0, 17, alpha(UiTokens.MUTED, opacity*details), viewport);
+        content.title.draw(g, 0, 0, alpha(GlassStyle.TEXT, opacity), viewport);
+        if (details > .001) content.detail.draw(g, 0, 17, alpha(GlassStyle.MUTED, opacity*details), viewport);
         g.pose().popMatrix();
     }
     private float logoWidth() {
@@ -154,7 +153,7 @@ public final class IslandRenderer {
         float lw=logoWidth(); int accent=ScrimmyClient.THEME.accent.get();
         if(lw>0) {
             if(module.logo.get().equals("Image") && logo.ready) logo.draw(g,0,6,18,alpha(module.logoTint.get() ? accent : 0xffffffff,opacity),viewport);
-            else brand.draw(g,0,10,alpha(accent,opacity),viewport);
+            else brand.draw(g,0,10,alpha(GlassStyle.TEXT,opacity),viewport);
         }
         float expansion=peek ? Math.clamp((h-30)/(4+widgets.count*17),0,1) : 0;
         int selected=idleLayout.selected();
@@ -167,11 +166,11 @@ public final class IslandRenderer {
                 else if(i==(selected+widgets.count-1)%widgets.count && widgets.count>1) a*=1-transition;
                 else continue;
             }
-            widgets.labels[index].draw(g,idleLayout.widgetX(i,rotate),10,alpha(UiTokens.TEXT,a*(1-expansion)),viewport);
+            widgets.labels[index].draw(g,idleLayout.widgetX(i,rotate),10,alpha(GlassStyle.TEXT,a*(1-expansion)),viewport);
         }
         if(expansion>.001) for(int i=0;i<widgets.count;i++) {
             var label=widgets.expandedLabels[widgets.order[i]];
-            if(label!=null) label.draw(g,0,10+expansion*(22+i*17),alpha(UiTokens.TEXT,opacity*expansion),viewport);
+            if(label!=null) label.draw(g,0,10+expansion*(22+i*17),alpha(GlassStyle.TEXT,opacity*expansion),viewport);
         }
         g.pose().popMatrix();
     }
@@ -191,7 +190,7 @@ public final class IslandRenderer {
         shape(g,slot,0,-1,length,2,1,color); g.pose().popMatrix();
     }
     private void shape(GuiGraphics g,int slot,float x,float y,int w,int h,int r,int color) {
-        g.pose().pushMatrix(); g.pose().translate(x,y); shapes[slot].draw(g,w,h,r,color,0,0,viewport); g.pose().popMatrix();
+        g.pose().pushMatrix(); g.pose().translate(x,y); shapes[slot].fill(g,w,h,r,color,viewport); g.pose().popMatrix();
     }
     private static int tint(IslandQueue.Type type,int accent) {
         return GradientSetting.mix(accent, switch(type) { case INFO -> 0xff80bbef; case SUCCESS -> 0xff77d7a1; case WARNING -> 0xffe9c576; case DANGER -> 0xffed8790; case PROGRESS -> accent; }, .55f);
