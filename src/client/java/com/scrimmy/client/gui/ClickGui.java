@@ -2,6 +2,7 @@ package com.scrimmy.client.gui;
 
 import com.scrimmy.client.config.ConfigStore;
 import com.scrimmy.client.animation.*;
+import com.scrimmy.client.island.IslandLogo;
 import com.scrimmy.client.render.ClientFonts;
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.theme.UiTokens;
@@ -17,6 +18,7 @@ import com.scrimmy.client.theme.Theme;
 import com.scrimmy.client.util.GuiTransform;
 import com.scrimmy.client.util.PanelLayout;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.CharacterEvent;
@@ -27,6 +29,7 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public final class ClickGui extends Screen {
@@ -42,6 +45,7 @@ public final class ClickGui extends Screen {
     private final PanelBlur blur = new PanelBlur();
     private final Visual appearance = new Visual();
     private final Map<Module, Visual> visuals = new IdentityHashMap<>();
+    private final Sidebar sidebar;
     private final Map<Setting<?>, ControlVisual> controls = new IdentityHashMap<>();
     private final Map<GradientSetting, Integer> gradientSelection = new IdentityHashMap<>();
     private final Map<BlockListSetting, String> blockSelection = new IdentityHashMap<>();
@@ -96,6 +100,15 @@ public final class ClickGui extends Screen {
             for (Setting<?> setting : m.settings()) controls.put(setting, new ControlVisual(setting));
         });
         for (Setting<?> setting : theme.settings()) controls.put(setting, new ControlVisual(setting));
+        sidebar = theme.clickGuiStyle.get().equals("Sidebar") ? new Sidebar() : null;
+    }
+
+    @Override protected void init() {
+        if (sidebar != null) sidebar.prepare();
+    }
+
+    @Override public void tick() {
+        if (sidebar != null) sidebar.prepare();
     }
 
     @Override public boolean isPauseScreen() { return false; }
@@ -128,7 +141,12 @@ public final class ClickGui extends Screen {
         motionStagger += (style.stagger() - motionStagger) * mix;
         double seconds = dt * theme.animationSpeed.get();
         open = theme.animations.get() ? opening.tween(closing ? 0 : 1, seconds,
-            style.duration(), style.easing(), closing ? motionStagger * panels.size() : 0) : closing ? 0 : 1;
+            style.duration(), style.easing(), closing && sidebar == null ? motionStagger * panels.size() : 0) : closing ? 0 : 1;
+        if (sidebar != null) {
+            if (closing && open < .001f) minecraft.setScreen(null);
+            else sidebar.render(g, seconds);
+            return;
+        }
         scale = motion(scaleMotion, theme.guiScale.get());
         float zoom = motion(zoomMotion, 1 - style.zoom() * (1 - clamp(open, 0, 1)));
         float renderedScale = scale * zoom;
@@ -296,6 +314,10 @@ public final class ClickGui extends Screen {
             renderSetting(g, setting, x, y, w, mx, my);
             y += settingHeight(setting);
         }
+        renderAppearanceActions(g, x, y, w, mx, my);
+    }
+
+    private void renderAppearanceActions(GuiGraphics g, int x, int y, int w, float mx, float my) {
         rounded(g, x, y + 2, w, 29, inset(9), GlassStyle.row(rowState(guiKeyHover, hovered(g, mx, my, x, y, w, 35))));
         drawClipped(g, bindingGui ? "Press a key..." : "GUI key: " + keyName(config.guiKey()), x + 7, y + 12, w - 14, blend(TEXT, drawnAccent, guiBinding.value()));
         y += 35;
@@ -450,8 +472,12 @@ public final class ClickGui extends Screen {
     }
 
     private void toggle(GuiGraphics g, int x, int y, float state) {
-        rounded(g, x, y, 24, 12, 6, blend(GlassStyle.TRACK, drawnAccent, clamp(state, 0, 1)));
-        roundedSmooth(g, x + 2 + 12 * state, y + 2, 8, 8, 4, GlassStyle.KNOB);
+        toggle(g, x, y, state, null);
+    }
+
+    private void toggle(GuiGraphics g, int x, int y, float state, ScreenRectangle clip) {
+        rounded(g, x, y, 24, 12, 6, blend(GlassStyle.TRACK, drawnAccent, clamp(state, 0, 1)), clip);
+        roundedSmooth(g, x + 2 + 12 * state, y + 2, 8, 8, 4, GlassStyle.KNOB, clip);
     }
 
     private int panelRadius() { return GlassStyle.radius(GlassStyle.LARGE, theme.radius.get().intValue()); }
@@ -499,6 +525,7 @@ public final class ClickGui extends Screen {
         if (closing) return true;
         editingBlocks = null;
         float mx = localX(event.x()), my = localY(event.y());
+        if (sidebar != null) return sidebar.click(mx, my, event.button());
         Panel p = panelAt(mx, my);
         if (p == null) return false;
         panels.remove(p); panels.add(p);
@@ -555,13 +582,18 @@ public final class ClickGui extends Screen {
                 }
                 sy += settingHeight(setting);
             }
-            if (event.button() == 0 && my >= sy && my < sy + 35) { bindingGui = true; bindingModule = null; }
-            else if (event.button() == 0 && my >= sy + 35 && my < sy + 70) {
-                config.reset();
-                for (Panel panel : panels) panel.state = config.panel(panel.category);
-            }
+            appearanceClick(my, sy, event.button());
         }
         return true;
+    }
+
+    private void appearanceClick(float mouseY, int y, int button) {
+        if (button != 0) return;
+        if (mouseY >= y && mouseY < y + 35) { bindingGui = true; bindingModule = null; }
+        else if (mouseY >= y + 35 && mouseY < y + 70) {
+            config.reset();
+            for (Panel panel : panels) panel.state = config.panel(panel.category);
+        }
     }
 
     private void settingClick(Panel p, Setting<?> setting, int x, int y, int w, float mx, float my, int button) {
@@ -648,7 +680,7 @@ public final class ClickGui extends Screen {
             draggedPanel.drag(mx - dragOffsetX, my - dragOffsetY);
             return true;
         }
-        if (activePanel != null) {
+        if (activePanel != null || sidebar != null && activeSetting != null) {
             if (scrolling) { updateScroll(activePanel, my); return true; }
             if (activeSetting instanceof NumberSetting number) updateNumber(number, event.x());
             else if (activeSetting instanceof GradientSetting gradient && gradientPosition) updateGradientPosition(gradient, event.x());
@@ -669,6 +701,7 @@ public final class ClickGui extends Screen {
         return true;
     }
     @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (sidebar != null) return !closing && sidebar.scroll(localX(x), localY(y), vertical);
         Panel p = panelAt(localX(x), localY(y));
         if (p == null || !p.state.open()) return false;
         p.scrollTarget = clamp(p.scrollTarget - (float)vertical * 28, 0, p.maxScroll());
@@ -707,6 +740,7 @@ public final class ClickGui extends Screen {
             if (event.key() != GLFW.GLFW_KEY_ESCAPE) config.guiKey(event.key());
             bindingGui = false; return true;
         }
+        if (sidebar != null && !closing && sidebar.keyPressed(event)) return true;
         if (event.key() == config.guiKey() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
             if (closing) closing = false; else onClose();
             return true;
@@ -715,7 +749,10 @@ public final class ClickGui extends Screen {
     }
     @Override public boolean charTyped(CharacterEvent event) {
         if (islandText != null) { if (event.codepoint() >= 32 && event.codepoint() < 127 && islandInput.length() < 80) islandInput += (char)event.codepoint(); return true; }
-        if (editingBlocks == null) return super.charTyped(event);
+        if (editingBlocks == null) {
+            if (sidebar != null && !closing && sidebar.charTyped(event.codepoint())) return true;
+            return super.charTyped(event);
+        }
         int code = event.codepoint();
         if (code < 128 && blockInput.length() < 160 && "abcdefghijklmnopqrstuvwxyz0123456789_:./-".indexOf(code) >= 0) blockInput += (char)code;
         return true;
@@ -813,13 +850,20 @@ public final class ClickGui extends Screen {
     private void rounded(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
         RoundedRenderer.rounded(g, x, y, w, h, radius, fade(color));
     }
+    private void rounded(GuiGraphics g, int x, int y, int w, int h, int radius, int color, ScreenRectangle clip) {
+        if (clip == null) rounded(g, x, y, w, h, radius, color);
+        else RoundedRenderer.rounded(g, x, y, w, h, radius, fade(color), clip);
+    }
     private void roundedSmooth(GuiGraphics g, float x, float y, float w, int h, int radius, int color) {
+        roundedSmooth(g, x, y, w, h, radius, color, null);
+    }
+    private void roundedSmooth(GuiGraphics g, float x, float y, float w, int h, int radius, int color, ScreenRectangle clip) {
         int left = (int)Math.floor(x), top = (int)Math.floor(y), width = Math.max(1, (int)Math.ceil(w));
         g.pose().pushMatrix();
         g.pose().translate(x - left, y - top);
         g.pose().translate(left, top);
         g.pose().scale(w / width, 1);
-        rounded(g, 0, 0, width, h, radius, color);
+        rounded(g, 0, 0, width, h, radius, color, clip);
         g.pose().popMatrix();
     }
     private void draw(GuiGraphics g, String value, int x, int y, int color) {
@@ -867,6 +911,481 @@ public final class ClickGui extends Screen {
         if (key == GLFW.GLFW_KEY_ESCAPE) return "Escape";
         String name = GLFW.glfwGetKeyName(key, 0);
         return name == null ? "Key " + key : name.toUpperCase();
+    }
+
+    private final class Sidebar {
+        private static final int CATEGORY_TOP = 43, CATEGORY_STEP = 22;
+        private static final int GEAR_X = 6, GEAR_Y = 37, GEAR_WIDTH = 24, GEAR_HEIGHT = 21;
+        private static final int TOGGLE_RIGHT = 35, TOGGLE_Y = 42;
+        private static final int MAX_QUERY = 64;
+        private final Category[] categories = Category.values();
+        private final Animation[] categoryHover = new Animation[categories.length];
+        private final SidebarLabel[] categoryNames = new SidebarLabel[categories.length];
+        private final SidebarLabel[] categoryIcons = new SidebarLabel[categories.length];
+        private final SidebarLabel[] categorySizes = new SidebarLabel[categories.length];
+        private final String[] categoryCounts = new String[categories.length];
+        private final Card[] cards = new Card[modules.all().size() + 1], visible = new Card[cards.length];
+        private final Animation scrollMotion = new Animation(), transition = new Animation(1);
+        private final IslandLogo logo = new IslandLogo();
+        private final SidebarLabel brand = new SidebarLabel(true), player = new SidebarLabel(true),
+                active = new SidebarLabel(false), title = new SidebarLabel(true), counts = new SidebarLabel(false),
+                search = new SidebarLabel(false), back = new SidebarLabel(true), empty = new SidebarLabel(false);
+        private Category selected = categories[0];
+        private Card settings;
+        private SidebarLayout layout;
+        private ScreenRectangle viewport, contentClip;
+        private float preferredScale, scrollTarget, scroll, maxScroll, savedGridScroll;
+        private int visibleCount, settingsHeight;
+        private int headingCount = -1, headingEnabled = -1, activeCount = -1;
+        private String countsText = "", activeText = "";
+        private String query = "";
+        private boolean searchFocused, selectQuery;
+        private int fontRevision = -1;
+
+        Sidebar() {
+            for (int i = 0; i < cards.length - 1; i++) {
+                Module module = modules.all().get(i);
+                cards[i] = new Card(module, module.name(), ModuleDescriptions.forModule(module));
+            }
+            cards[cards.length - 1] = new Card(null, APPEARANCE, "Customize the ClickGUI and notifications.");
+            for (int i = 0; i < categories.length; i++) {
+                categoryHover[i] = new Animation();
+                categoryNames[i] = new SidebarLabel(false);
+                categoryIcons[i] = new SidebarLabel(true);
+                categorySizes[i] = new SidebarLabel(false);
+                categoryCounts[i] = Integer.toString(modules.in(categories[i]).size());
+            }
+            filter();
+        }
+
+        void prepare() {
+            float preference = theme.guiScale.get().floatValue();
+            boolean resized = viewport == null || viewport.width() != width || viewport.height() != height;
+            if (resized || preference != preferredScale) {
+                preferredScale = preference;
+                viewport = new ScreenRectangle(0, 0, width, height);
+                layout = SidebarLayout.fit(width, height, preference);
+                int left = (int) Math.ceil(layout.x() + SidebarLayout.CONTENT_X * layout.scale());
+                int top = (int) Math.ceil(layout.y() + SidebarLayout.CONTENT_TOP * layout.scale());
+                int right = (int) Math.floor(layout.x() + layout.contentRight() * layout.scale());
+                int bottom = (int) Math.floor(layout.y() + layout.contentBottom() * layout.scale());
+                contentClip = new ScreenRectangle(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+                originX = layout.x();
+                originY = layout.y();
+            }
+            int revision = ClientFonts.revision();
+            if (fontRevision != revision) {
+                fontRevision = revision;
+                logo.prepare();
+            }
+            int minecraftScale = minecraft.getWindow().getGuiScale();
+            if (transform.scale() != layout.scale() || transform.minecraftScale() != minecraftScale)
+                transform.update(layout.scale(), minecraftScale);
+            int brandX = logo.ready ? 44 : 14;
+            brand.set("Scrimmy Client", SidebarLayout.RAIL - brandX - 5);
+            player.set(minecraft.getUser().getName(), SidebarLayout.RAIL - 26);
+            empty.set("No modules found", layout.contentWidth() - 10);
+            back.set("Back", 48);
+            for (int i = 0; i < categories.length; i++) {
+                categoryNames[i].set(categories[i].title(), SidebarLayout.RAIL - 50);
+                categoryIcons[i].set(categoryIcon(categories[i]), 12);
+                categorySizes[i].set(categoryCounts[i], 16);
+            }
+            for (Card card : cards) {
+                card.title.set(card.name, layout.cardWidth() - 16);
+                card.detail.set(card.description, layout.cardWidth() - 16);
+            }
+            refreshSearch();
+            refreshCounts();
+        }
+
+        private String categoryIcon(Category category) {
+            return switch (category) {
+                case COMBAT -> "+";
+                case RENDER -> "#";
+                case VISUAL -> "*";
+                case BASEFINDING -> "v";
+                case CLIENT -> "=";
+            };
+        }
+
+        private void refreshCounts() {
+            int totalEnabled = 0, matchingEnabled = 0, matchingCount = 0;
+            for (Card card : cards) {
+                if (card.module != null && card.module.enabled()) totalEnabled++;
+            }
+            for (int i = 0; i < visibleCount; i++) {
+                Module module = visible[i].module;
+                if (module == null) continue;
+                matchingCount++;
+                if (module.enabled()) matchingEnabled++;
+            }
+            if (headingCount != matchingCount || headingEnabled != matchingEnabled) {
+                headingCount = matchingCount;
+                headingEnabled = matchingEnabled;
+                countsText = matchingCount + (matchingCount == 1 ? " module, " : " modules, ") + matchingEnabled + " enabled";
+            }
+            if (activeCount != totalEnabled) {
+                activeCount = totalEnabled;
+                activeText = totalEnabled + " active";
+            }
+            String heading = settings != null ? settings.name : query.isBlank() ? selected.title() : "Search results";
+            title.set(heading, layout.contentWidth() - (settings == null ? 0 : 65));
+            counts.set(countsText, layout.contentWidth());
+            active.set(activeText, SidebarLayout.RAIL - 26);
+        }
+
+        private void filter() {
+            String term = query.strip().toLowerCase(Locale.ROOT);
+            visibleCount = 0;
+            for (Card card : cards) {
+                if (term.isEmpty() ? card.category == selected : card.searchName.contains(term))
+                    visible[visibleCount++] = card;
+            }
+        }
+
+        void render(GuiGraphics g, double seconds) {
+            if (layout == null) return;
+            drawnAccent = accentMotion.update(theme.accent.get(), seconds, UiTokens.STATE_FREQUENCY, 1);
+            pointerDown = GlassStyle.pointerDown();
+            float mx = localX(minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()));
+            float my = localY(minecraft.mouseHandler.getScaledYPos(minecraft.getWindow()));
+            tooltip = null;
+            float reveal = theme.animations.get() ? transition.spring(1, seconds, UiTokens.STATE_FREQUENCY, 1) : 1;
+            maxScroll = Math.max(0, (settings == null ? layout.gridHeight(visibleCount) : updateSettings()) - layout.contentHeight());
+            scrollTarget = clamp(scrollTarget, 0, maxScroll);
+            if (!theme.animations.get()) scrollMotion.snap(scrollTarget);
+            scroll = clamp(scrollMotion.spring(scrollTarget, seconds, UiTokens.SCROLL_FREQUENCY, 1), 0, maxScroll);
+
+            g.pose().pushMatrix().translate(originX, originY).scale(layout.scale(), layout.scale());
+            g.nextStratum();
+            RoundedRenderer.surface(g, 0, 0, layout.width(), layout.height(), panelRadius(), clamp(open, 0, 1), blur.texture());
+            g.nextStratum();
+            renderChrome(g, mx, my);
+            g.nextStratum();
+            drawOpacity = clamp(reveal, 0, 1);
+            if (settings == null) renderCards(g, mx, my);
+            else renderSettings(g, mx, my);
+            drawOpacity = 1;
+            renderTooltip(g, mx, my, layout.width(), layout.height());
+            g.pose().popMatrix();
+        }
+
+        private void renderChrome(GuiGraphics g, float mx, float my) {
+            int radius = GlassStyle.radius(GlassStyle.SMALL);
+            for (int i = 0; i < categories.length; i++) {
+                int y = CATEGORY_TOP + i * CATEGORY_STEP;
+                boolean current = selected == categories[i] && query.isBlank();
+                int fill = GlassStyle.row(rowState(categoryHover[i], inside(mx, my, 9, y, SidebarLayout.RAIL - 17, 20)));
+                rounded(g, 9, y, SidebarLayout.RAIL - 17, 20, radius, current ? GlassStyle.selected(fill, drawnAccent) : fill);
+                if (current) rounded(g, 9, y + 5, 2, 10, radius, drawnAccent);
+                categoryIcons[i].draw(g, 16, y + 6, current ? drawnAccent : MUTED, viewport);
+                categoryNames[i].draw(g, 30, y + 6, TEXT, viewport);
+                categorySizes[i].draw(g, SidebarLayout.RAIL - 24, y + 6, MUTED, viewport);
+            }
+            if (logo.ready) logo.draw(g, 13, 12, Math.min(20, 25 / logo.aspect), fade(TEXT), viewport);
+            brand.draw(g, logo.ready ? 44 : 14, 17, TEXT, viewport);
+            int profileY = layout.height() - 43;
+            rounded(g, 9, profileY, SidebarLayout.RAIL - 17, 31, radius, GlassStyle.ROW);
+            player.draw(g, 15, profileY + 5, TEXT, viewport);
+            active.draw(g, 15, profileY + 18, MUTED, viewport);
+
+            int x = SidebarLayout.CONTENT_X;
+            title.draw(g, x, 16, TEXT, viewport);
+            if (settings == null) counts.draw(g, x, 31, MUTED, viewport);
+            else {
+                rounded(g, layout.contentRight() - 54, 11, 54, 23, radius, GlassStyle.ROW);
+                back.draw(g, layout.contentRight() - 45, 18, TEXT, viewport);
+            }
+            int fill = searchFocused ? GlassStyle.selected(GlassStyle.ROW, drawnAccent) : GlassStyle.ROW;
+            rounded(g, x, layout.searchY(), layout.contentWidth(), 24, radius, fill);
+            if (searchFocused) {
+                int textWidth = search.drawnWidth();
+                if (selectQuery) rounded(g, x + 7, layout.searchY() + 5, textWidth + 2, 14, radius,
+                        GlassStyle.selected(GlassStyle.ROW_HOVER, drawnAccent));
+                else rounded(g, x + 8 + textWidth, layout.searchY() + 6, 1, 12, radius, drawnAccent);
+            }
+            search.draw(g, x + 8, layout.searchY() + 8, query.isEmpty() && !searchFocused ? MUTED : TEXT, viewport);
+        }
+
+        private void renderCards(GuiGraphics g, float mx, float my) {
+            if (visibleCount == 0) {
+                empty.draw(g, SidebarLayout.CONTENT_X + 5, SidebarLayout.CONTENT_TOP + 10, MUTED, contentClip);
+                return;
+            }
+            int cardWidth = layout.cardWidth(), cardHeight = SidebarLayout.CARD_HEIGHT;
+            int first = Math.max(0, (int) (scroll / SidebarLayout.CARD_STEP) * 2);
+            int radius = GlassStyle.radius(GlassStyle.MEDIUM);
+            boolean listHovered = inContent(mx, my);
+            g.pose().pushMatrix().translate(0, -scroll);
+            for (int i = first; i < visibleCount; i++) {
+                int y = layout.cardY(i), x = layout.cardX(i);
+                if (y - scroll >= layout.contentBottom()) break;
+                Card card = visible[i];
+                boolean cardHover = listHovered && inside(mx, my + scroll, x, y, cardWidth, cardHeight);
+                rounded(g, x, y, cardWidth, cardHeight, radius, GlassStyle.row(rowState(card.hover, cardHover)), contentClip);
+                card.title.draw(g, x + 8, y + 8, TEXT, contentClip);
+                card.detail.draw(g, x + 8, y + 24, MUTED, contentClip);
+                if (card.module != null) {
+                    Visual visual = visuals.get(card.module);
+                    float state = motion(visual.toggleMotion, card.module.enabled() ? 1 : 0);
+                    toggle(g, x + cardWidth - TOGGLE_RIGHT, y + TOGGLE_Y, state, contentClip);
+                }
+                int gearX = x + GEAR_X, gearY = y + GEAR_Y;
+                boolean gearHover = listHovered && inside(mx, my + scroll, gearX, gearY, GEAR_WIDTH, GEAR_HEIGHT);
+                int gearFill = GlassStyle.row(rowState(card.gearHover, gearHover));
+                rounded(g, gearX, gearY, GEAR_WIDTH, GEAR_HEIGHT, GlassStyle.radius(GlassStyle.SMALL), gearFill, contentClip);
+                gear(g, gearX + GEAR_WIDTH / 2, gearY + GEAR_HEIGHT / 2, gearHover ? drawnAccent : MUTED);
+                if (gearHover) tooltip = "Settings";
+                else if (cardHover) tooltip = card.description;
+            }
+            g.pose().popMatrix();
+        }
+
+        private void gear(GuiGraphics g, int x, int y, int color) {
+            int radius = GlassStyle.radius(GlassStyle.SMALL);
+            RoundedRenderer.outline(g, x - 4, y - 4, 8, 8, radius, fade(color), contentClip);
+            rounded(g, x - 1, y - 6, 2, 2, radius, color, contentClip);
+            rounded(g, x - 1, y + 4, 2, 2, radius, color, contentClip);
+            rounded(g, x - 6, y - 1, 2, 2, radius, color, contentClip);
+            rounded(g, x + 4, y - 1, 2, 2, radius, color, contentClip);
+        }
+
+        private List<Setting<?>> settingsList() {
+            return settings.module == null ? theme.settings() : settings.module.settings();
+        }
+
+        private int updateSettings() {
+            List<Setting<?>> entries = settingsList();
+            int total = 0;
+            for (int i = 0; i < entries.size(); i++) {
+                Setting<?> setting = entries.get(i);
+                if (!controls.containsKey(setting)) controls.put(setting, new ControlVisual(setting));
+                animateSetting(setting);
+                total += settingHeight(setting);
+            }
+            settingsHeight = total;
+            motion(guiBinding, bindingGui ? 1 : 0);
+            return total + (settings.module == null ? 70 : 32);
+        }
+
+        private void renderSettings(GuiGraphics g, float mx, float my) {
+            int x = SidebarLayout.CONTENT_X, w = layout.contentWidth();
+            int y = SidebarLayout.CONTENT_TOP - Math.round(scroll);
+            g.enableScissor(x, SidebarLayout.CONTENT_TOP, layout.contentRight(), layout.contentBottom());
+            List<Setting<?>> entries = settingsList();
+            for (int i = 0; i < entries.size(); i++) {
+                Setting<?> setting = entries.get(i);
+                int height = settingHeight(setting);
+                if (y >= layout.contentBottom()) break;
+                if (y + height > SidebarLayout.CONTENT_TOP) renderSetting(g, setting, x, y, w, mx, my);
+                y += height;
+            }
+            int actionsY = SidebarLayout.CONTENT_TOP - Math.round(scroll) + settingsHeight;
+            if (actionsY < layout.contentBottom() && actionsY + 70 > SidebarLayout.CONTENT_TOP) {
+                if (settings.module == null) renderAppearanceActions(g, x, actionsY, w, mx, my);
+                else renderKeybind(g, settings.module, x, actionsY, w, mx, my);
+            }
+            g.disableScissor();
+        }
+
+        boolean click(float x, float y, int button) {
+            if (layout == null || !inside(x, y, 0, 0, layout.width(), layout.height())) return false;
+            if (button != 0) return true;
+            if (inside(x, y, SidebarLayout.CONTENT_X, layout.searchY(), layout.contentWidth(), 24)) {
+                focusSearch(false);
+                return true;
+            }
+            if (searchFocused) {
+                searchFocused = selectQuery = false;
+                refreshSearch();
+            }
+            for (int i = 0; i < categories.length; i++) {
+                if (!inside(x, y, 9, CATEGORY_TOP + i * CATEGORY_STEP, SidebarLayout.RAIL - 17, 20)) continue;
+                if (selected != categories[i] || !query.isEmpty() || settings != null) {
+                    selected = categories[i];
+                    query = "";
+                    filter();
+                    refreshSearch();
+                    changeView(null, 0);
+                }
+                return true;
+            }
+            if (settings != null && inside(x, y, layout.contentRight() - 54, 11, 54, 23)) {
+                changeView(null, savedGridScroll);
+                return true;
+            }
+            if (!inContent(x, y)) return true;
+            if (settings != null) {
+                clickSettings(x, y);
+                return true;
+            }
+            int cardWidth = layout.cardWidth();
+            for (int i = 0; i < visibleCount; i++) {
+                int cx = layout.cardX(i), cy = layout.cardY(i);
+                float contentY = y + scroll;
+                if (!inside(x, contentY, cx, cy, cardWidth, SidebarLayout.CARD_HEIGHT)) continue;
+                Card card = visible[i];
+                if (card.module == null || inside(x, contentY, cx + GEAR_X, cy + GEAR_Y, GEAR_WIDTH, GEAR_HEIGHT)) {
+                    savedGridScroll = scroll;
+                    changeView(card, 0);
+                } else if (inside(x, contentY, cx + cardWidth - TOGGLE_RIGHT - 6, cy + TOGGLE_Y - 6, 36, 24)) {
+                    card.module.toggle(Module.ToggleSource.CLICK_GUI);
+                    refreshCounts();
+                }
+                break;
+            }
+            return true;
+        }
+
+        private void clickSettings(float x, float y) {
+            int rowY = SidebarLayout.CONTENT_TOP - Math.round(scroll);
+            int w = layout.contentWidth();
+            List<Setting<?>> entries = settingsList();
+            for (int i = 0; i < entries.size(); i++) {
+                Setting<?> setting = entries.get(i);
+                int height = settingHeight(setting);
+                if (inside(x, y, SidebarLayout.CONTENT_X, rowY, w, height)) {
+                    settingClick(null, setting, SidebarLayout.CONTENT_X, rowY, w, x, y, 0);
+                    return;
+                }
+                rowY += height;
+            }
+            if (settings.module == null) appearanceClick(y, rowY, 0);
+            else if (y >= rowY && y < rowY + 32) { bindingModule = settings.module; bindingGui = false; }
+        }
+
+        private boolean inContent(float x, float y) {
+            return inside(x, y, SidebarLayout.CONTENT_X, SidebarLayout.CONTENT_TOP,
+                    layout.contentWidth(), layout.contentHeight());
+        }
+
+        boolean scroll(float x, float y, double vertical) {
+            if (layout == null || !inContent(x, y)) return false;
+            scrollTarget = clamp(scrollTarget - (float) vertical * 34, 0, maxScroll);
+            return true;
+        }
+
+        private void changeView(Card next, float target) {
+            settings = next;
+            scrollTarget = scroll = target;
+            scrollMotion.snap(target);
+            transition.snap(.25);
+            clearEditing();
+            refreshCounts();
+        }
+
+        private void clearEditing() {
+            bindingGui = false;
+            bindingModule = null;
+            editingBlocks = null;
+            islandText = null;
+            islandKey = null;
+            activeSetting = null;
+            activeTrack = null;
+            activeColorChannel = -1;
+        }
+
+        private void focusSearch(boolean selectAll) {
+            clearEditing();
+            searchFocused = true;
+            selectQuery = selectAll && !query.isEmpty();
+            refreshSearch();
+        }
+
+        private void refreshSearch() {
+            if (layout == null) return;
+            String value = query.isEmpty() && !searchFocused ? "Search modules   Ctrl+F" : query;
+            search.set(value, layout.contentWidth() - 26);
+        }
+
+        private void updateQuery(String value) {
+            query = value;
+            selectQuery = false;
+            filter();
+            refreshSearch();
+            changeView(null, 0);
+        }
+
+        boolean keyPressed(KeyEvent event) {
+            boolean ctrl = (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0;
+            int key = event.key();
+            if (ctrl && key == GLFW.GLFW_KEY_F) {
+                focusSearch(true);
+                return true;
+            }
+            if (!searchFocused || key == GLFW.GLFW_KEY_ESCAPE) return false;
+            if (ctrl && key == GLFW.GLFW_KEY_A) selectQuery = !query.isEmpty();
+            else if (ctrl && key == GLFW.GLFW_KEY_V) appendQuery(minecraft.keyboardHandler.getClipboard());
+            else if (ctrl && (key == GLFW.GLFW_KEY_C || key == GLFW.GLFW_KEY_X) && selectQuery) {
+                minecraft.keyboardHandler.setClipboard(query);
+                if (key == GLFW.GLFW_KEY_X) updateQuery("");
+            } else if (key == GLFW.GLFW_KEY_BACKSPACE && !query.isEmpty()) {
+                updateQuery(selectQuery ? "" : query.substring(0, query.offsetByCodePoints(query.length(), -1)));
+            } else if (key == GLFW.GLFW_KEY_DELETE && selectQuery) updateQuery("");
+            else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_TAB) {
+                searchFocused = selectQuery = false;
+                refreshSearch();
+            }
+            return true;
+        }
+
+        boolean charTyped(int codepoint) {
+            if (!searchFocused) return false;
+            if (!Character.isISOControl(codepoint)) appendQuery(Character.toString(codepoint));
+            return true;
+        }
+
+        private void appendQuery(String text) {
+            StringBuilder result = new StringBuilder(selectQuery ? "" : query);
+            for (int i = 0; i < text.length() && result.length() < MAX_QUERY;) {
+                int codepoint = text.codePointAt(i);
+                i += Character.charCount(codepoint);
+                if (!Character.isISOControl(codepoint) && result.length() + Character.charCount(codepoint) <= MAX_QUERY)
+                    result.appendCodePoint(codepoint);
+            }
+            String value = result.toString();
+            if (!query.equals(value)) updateQuery(value);
+        }
+
+        private final class SidebarLabel {
+            final boolean bold;
+            String value;
+            int width, revision = -1;
+            ClientFonts.RetainedLabel label;
+
+            SidebarLabel(boolean bold) { this.bold = bold; }
+
+            void set(String text, int limit) {
+                if (text.equals(value) && limit == width && revision == fontRevision) return;
+                value = text;
+                width = limit;
+                revision = fontRevision;
+                label = ClientFonts.retain(ClientFonts.fit(text, limit, bold), bold);
+            }
+
+            void draw(GuiGraphics g, int x, int y, int color, ScreenRectangle clip) {
+                if (label != null) label.draw(g, x, y, fade(GlassStyle.readableText(color)), clip);
+            }
+
+            int drawnWidth() { return label == null ? 0 : (int) Math.ceil(label.width()); }
+        }
+
+        private final class Card {
+            final Module module;
+            final Category category;
+            final String name, description, searchName;
+            final SidebarLabel title = new SidebarLabel(true), detail = new SidebarLabel(false);
+            final Animation hover = new Animation(), gearHover = new Animation();
+
+            Card(Module module, String name, String description) {
+                this.module = module;
+                category = module == null ? Category.CLIENT : module.category();
+                this.name = name;
+                this.description = description;
+                searchName = name.toLowerCase(Locale.ROOT);
+            }
+        }
     }
 
     private final class Panel {

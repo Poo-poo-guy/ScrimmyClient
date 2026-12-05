@@ -142,8 +142,18 @@ public final class RoundedRenderer {
         submit(g, x, y, width, height, radius, color, FILL, TextureSetup.noTexture());
     }
 
+    public static void rounded(GuiGraphics g, int x, int y, int width, int height, int radius, int color,
+                               ScreenRectangle clip) {
+        submit(g, x, y, width, height, radius, color, FILL, TextureSetup.noTexture(), clip);
+    }
+
     public static void outline(GuiGraphics g, int x, int y, int width, int height, int radius, int color) {
         submit(g, x, y, width, height, radius, color, SELECTION, TextureSetup.noTexture());
+    }
+
+    public static void outline(GuiGraphics g, int x, int y, int width, int height, int radius, int color,
+                               ScreenRectangle clip) {
+        submit(g, x, y, width, height, radius, color, SELECTION, TextureSetup.noTexture(), clip);
     }
 
     /** Each gradient segment shares the full bar's SDF coordinates, avoiding seams at stops. */
@@ -163,12 +173,17 @@ public final class RoundedRenderer {
     }
 
     private static void submit(GuiGraphics g, int x, int y, int w, int h, int radius, int color, int kind, TextureSetup texture) {
+        submit(g, x, y, w, h, radius, color, kind, texture, g.scissorStack.peek());
+    }
+
+    private static void submit(GuiGraphics g, int x, int y, int w, int h, int radius, int color, int kind,
+                               TextureSetup texture, ScreenRectangle clip) {
         if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
-        ScreenRectangle clip = g.scissorStack.peek();
         if (clip != null && (clip.width() <= 0 || clip.height() <= 0)) return;
         int r = clampRadius(radius, w, h);
         int padding = texture == TextureSetup.noTexture() && kind == SHADOW ? GlassStyle.SHADOW_SPREAD : 1;
         Shape shape = next(g);
+        shape.scissorArea = clip;
         shape.set(texture, x, y, w, h, r, color, kind, padding, x - padding, x + w + padding, color);
         g.guiRenderState.submitGuiElement(shape);
     }
