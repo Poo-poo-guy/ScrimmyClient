@@ -1,6 +1,7 @@
 package com.scrimmy.client.config;
 
 import com.google.gson.*;
+import com.scrimmy.client.hud.HudLayout;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.module.ModuleManager;
 import com.scrimmy.client.module.Category;
@@ -8,6 +9,7 @@ import com.scrimmy.client.setting.*;
 import com.scrimmy.client.theme.Theme;
 import com.scrimmy.client.theme.PanelState;
 import net.fabricmc.loader.api.FabricLoader;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.IOException;
@@ -26,6 +28,7 @@ public final class ConfigStore {
     private boolean loading;
     private boolean dirty;
     private long lastChange;
+    private int hudEditorKey = -1;
     private int guiKey = 344; // GLFW right shift
 
     public ConfigStore(Theme theme, ModuleManager modules) {
@@ -36,6 +39,11 @@ public final class ConfigStore {
     }
     public int guiKey() { return guiKey; }
     public void guiKey(int key) { if (guiKey != key) { guiKey = key; changed(); } }
+    public int hudEditorKey() { return hudEditorKey; }
+    public void hudEditorKey(int key) {
+        if (key < GLFW.GLFW_KEY_SPACE || key > GLFW.GLFW_KEY_LAST || key == GLFW.GLFW_KEY_ESCAPE) key = -1;
+        if (hudEditorKey != key) { hudEditorKey = key; changed(); }
+    }
     public PanelState panel(Category category) { return panels.get(category); }
     public void panel(Category category, PanelState state) {
         if (!state.equals(panels.put(category, state))) changed();
@@ -82,6 +90,11 @@ public final class ConfigStore {
                 module.endRestore();
             }
             if (profile.has("guiKey")) guiKey = profile.get("guiKey").getAsInt();
+            hudEditorKey = -1;
+            try {
+                if (profile.has("hudEditorKey")) hudEditorKey(profile.get("hudEditorKey").getAsInt());
+            } catch (RuntimeException ignored) { /* Keep the editor key unbound. */ }
+            HudLayout.load(object(profile, "hudPositions"));
             JsonObject layout = object(profile, "panels");
             for (Category category : Category.values()) {
                 JsonObject entry = object(layout, category.name());
@@ -98,6 +111,8 @@ public final class ConfigStore {
             theme.reset();
             resetPanels();
             guiKey = 344;
+            hudEditorKey = -1;
+            HudLayout.reset();
             for (Module module : modules.all()) {
                 module.enabled(module.defaultEnabled());
                 module.keybind(-1);
@@ -115,6 +130,8 @@ public final class ConfigStore {
         theme.reset();
         resetPanels();
         guiKey = 344;
+        hudEditorKey = -1;
+        HudLayout.reset();
         for (Module module : modules.all()) {
             module.enabled(module.defaultEnabled());
             module.keybind(-1);
@@ -131,6 +148,8 @@ public final class ConfigStore {
         dirty = false;
         JsonObject profile = new JsonObject();
         profile.addProperty("guiKey", guiKey);
+        profile.addProperty("hudEditorKey", hudEditorKey);
+        profile.add("hudPositions", HudLayout.save());
         JsonObject layout = new JsonObject();
         for (Category category : Category.values()) {
             PanelState state = panels.get(category);

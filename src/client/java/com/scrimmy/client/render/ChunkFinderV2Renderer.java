@@ -1,5 +1,7 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.hud.HudLayout;
+
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.basefinding.HumanActivityAnalysis.Ranked;
@@ -43,7 +45,11 @@ public final class ChunkFinderV2Renderer implements AutoCloseable {
     }
     public ChunkFinderV2Renderer(ChunkFinderV2 module) { this.module = module; }
     public static int color(double score) { return GradientSetting.mix(0xff536f9c,0xffe6bd70,Math.clamp(score/100,0,1)); }
+    private HudLayout.Element gridPlacement, targetPlacement;
+
     public void initialize() {
+        gridPlacement = HudLayout.register("chunk_finder_v2_grid", "ChunkFinder V2 radar", this::gridBounds);
+        targetPlacement = HudLayout.register("chunk_finder_v2_target", "ChunkFinder V2 target", this::targetBounds);
         geometry.reserve(65*65*16+16);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("scrimmyclient","chunk_finder_v2"),(g,delta)->hud(g));
     }
@@ -91,6 +97,22 @@ public final class ChunkFinderV2Renderer implements AutoCloseable {
         geometry.line(x,by,z,x+16,by,z,color,width); geometry.line(x+16,by,z,x+16,by,z+16,color,width);
         geometry.line(x+16,by,z+16,x,by,z+16,color,width); geometry.line(x,by,z+16,x,by,z,color,width);
     }
+    private static int cellSize(int side) { return Math.max(2, Math.min(10, 150 / side)); }
+    private static int gridWidth(int size) { return Math.max(size + 16, 158); }
+    private static int gridHeight(int size) { return size + 51; }
+
+    private void gridBounds(HudLayout.Bounds bounds, int sw, int sh) {
+        int previewRadius = Math.min(module.radius.get().intValue(), Minecraft.getInstance().options.renderDistance().get() + 1);
+        int side = 2 * (module.enabled() && radius > 0 ? radius : previewRadius) + 1;
+        int size = side * cellSize(side), width = gridWidth(size);
+        bounds.set(sw - width - 8, 8, width, gridHeight(size));
+    }
+
+    private void targetBounds(HudLayout.Bounds bounds, int sw, int sh) {
+        String text = targetText == null ? "ChunkFinder V2 target" : targetText;
+        bounds.set(8, sh - 20, ClientFonts.width(text), 12);
+    }
+
     private void hud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (!module.enabled() || mc.level == null || mc.player == null || mc.level != module.world() || mc.options.hideGui) return;
@@ -115,8 +137,14 @@ public final class ChunkFinderV2Renderer implements AutoCloseable {
             ClientFonts.draw(g,tag.text,-ClientFonts.widthExact(tag.text)/2,17,alpha(color(tag.score),tag.alpha)); g.pose().popMatrix();
         }
         if (module.grid.get()) {
-            int side = 2*radius+1, cell = Math.max(2,Math.min(10,150/side)), size = side*cell;
-            int w = Math.max(size+16,158), h = size+51, x = sw-w-8, y = 8;
+            int side = 2 * radius + 1, cell = cellSize(side), size = side * cell;
+            int w = gridWidth(size), h = gridHeight(size), x = sw - w - 8, y = 8;
+            boolean moved = gridPlacement.customized();
+            if (moved) {
+                var bounds = gridPlacement.place(sw, sh, w, h);
+                g.pose().pushMatrix().translate(bounds.x, bounds.y).scale(bounds.scale);
+                x = y = 0;
+            }
             g.pose().pushMatrix(); g.pose().translate(x+w/2f,y);
             gridPanel.surface(g, w, h, GlassStyle.radius(GlassStyle.LARGE), 1, screen, blur.texture());
             g.pose().popMatrix();
@@ -137,8 +165,16 @@ public final class ChunkFinderV2Renderer implements AutoCloseable {
             if (target != null && Math.abs(target.x()-centerX)<=radius && Math.abs(target.z()-centerZ)<=radius)
                 border(g,gx+(target.x()-centerX+radius)*cell,gy+(target.z()-centerZ+radius)*cell,cell,GlassStyle.accent());
             ClientFonts.draw(g,centerX+", "+centerZ+" | "+module.ranked().size()+" scored",x+8,gy+size+5,0xffa9bbcb);
+            if (moved) g.pose().popMatrix();
         }
-        if (targetText != null) ClientFonts.draw(g,targetText,8,sh-20,GlassStyle.accent());
+        if (targetText != null) {
+            if (targetPlacement.customized()) {
+                var bounds = targetPlacement.place(sw, sh, ClientFonts.width(targetText), 12);
+                g.pose().pushMatrix().translate(bounds.x, bounds.y).scale(bounds.scale);
+                ClientFonts.draw(g, targetText, 0, 0, GlassStyle.accent());
+                g.pose().popMatrix();
+            } else ClientFonts.draw(g,targetText,8,sh-20,GlassStyle.accent());
+        }
     }
     private void border(GuiGraphics g,int x,int y,int size,int color) {
         g.fill(x,y,x+size,y+1,color); g.fill(x,y+size-1,x+size,y+size,color);

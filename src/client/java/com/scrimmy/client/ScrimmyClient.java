@@ -2,6 +2,7 @@ package com.scrimmy.client;
 
 import com.scrimmy.client.config.ConfigStore;
 import com.scrimmy.client.gui.ClickGui;
+import com.scrimmy.client.gui.HudEditorScreen;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.module.ModuleManager;
 import com.scrimmy.client.theme.Theme;
@@ -44,6 +45,9 @@ public final class ScrimmyClient implements ClientModInitializer {
         if (client.getWindow() == null) return;
         sampledKeys.clear(); pressedKeys.clear();
         int guiKey = CONFIG.guiKey();
+        int hudEditorKey = CONFIG.hudEditorKey();
+        if (pressed(client, hudEditorKey) && client.screen == null && client.level != null)
+            client.setScreen(new HudEditorScreen(CONFIG));
         if (pressed(client, guiKey) && client.screen == null) client.setScreen(new ClickGui(THEME, MODULES, CONFIG));
         for (Module module : MODULES.all()) {
             int key = module.keybind();

@@ -1,5 +1,7 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.hud.HudLayout;
+
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.basefinding.DrillTrail;
@@ -51,7 +53,10 @@ public final class DrillTrailRenderer implements AutoCloseable {
         boolean wanted, visited;
     }
     public DrillTrailRenderer(DrillTrail module) { this.module = module; nametags=new DrillTrailNametags(module); }
+    private HudLayout.Element hintPlacement;
+
     public void initialize() {
+        hintPlacement = HudLayout.register("drill_trail_hint", "DrillTrail hint", this::hintBounds);
         geometry.reserve(MAX_SEGMENTS * 2 * 12 + MAX_MARKERS * 2 * 64);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("scrimmyclient", "drill_trail"), (g, delta) -> hud(g));
     }
@@ -234,6 +239,11 @@ public final class DrillTrailRenderer implements AutoCloseable {
         long timing=TrailTimings.start();geometry.draw(context);
         if(TrailTimings.ENABLED)TrailTimings.record(TrailTimings.RENDER,extractionNanos+System.nanoTime()-timing);
     }
+    private void hintBounds(HudLayout.Bounds bounds, int sw, int sh) {
+        int w = Math.min(sw - 16, hint == null || hintAlpha < .003 ? 140 : ClientFonts.width(hint) + 22);
+        bounds.set((sw - w) / 2f, sh - 65, w, 23);
+    }
+
     private void hud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.level != module.world() || mc.options.hideGui || screen == null || (hintAlpha < .003 && !nametags.visible())) return;
@@ -243,7 +253,15 @@ public final class DrillTrailRenderer implements AutoCloseable {
         if(hintAlpha<.003||hint==null)return;
         hintWidth = ClientFonts.width(hint) + 22;
         int width = Math.min(hintWidth, screenWidth - 16);
-        g.pose().pushMatrix(); g.pose().translate(screenWidth / 2f, screenHeight - 65 + (float)((1 - hintAlpha) * 8));
+        float x = screenWidth / 2f, y = screenHeight - 65, scale = 1;
+        float slide = (float) ((1 - hintAlpha) * 8);
+        if (hintPlacement.customized()) {
+            var bounds = hintPlacement.place(screenWidth, screenHeight, width, 23);
+            x = bounds.x + bounds.width / 2;
+            y = Math.min(bounds.y + slide, screenHeight - bounds.height);
+            scale = bounds.scale;
+        } else y += slide;
+        g.pose().pushMatrix(); g.pose().translate(x, y).scale(scale, scale);
         panel.surface(g, width, 23, GlassStyle.radius(GlassStyle.MEDIUM), hintAlpha, screen, blur.texture());
         g.pose().translate(0, 7);
         float textScale = Math.min(1, (width - 22f) / Math.max(1, hintWidth - 22f));

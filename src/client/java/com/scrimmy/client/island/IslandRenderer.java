@@ -1,6 +1,8 @@
 package com.scrimmy.client.island;
 
 import com.scrimmy.client.setting.GradientSetting;
+import com.scrimmy.client.gui.HudEditorScreen;
+import com.scrimmy.client.hud.HudLayout;
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.animation.Animation;
 import com.scrimmy.client.module.visual.Island;
@@ -14,6 +16,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 public final class IslandRenderer {
     private static final IslandQueue.Icon[] DEFAULT_ICONS = IslandQueue.Icon.values();
     private final Island module;
+    private HudLayout.Element placement;
     private final PanelBlur blur = new PanelBlur();
     private final RoundedRenderer.ReusablePanel panel = new RoundedRenderer.ReusablePanel();
     private final RoundedRenderer.ReusablePanel[] shapes = new RoundedRenderer.ReusablePanel[12];
@@ -45,6 +48,23 @@ public final class IslandRenderer {
         this.module = module;
         for (int i = 0; i < shapes.length; i++) shapes[i] = new RoundedRenderer.ReusablePanel();
     }
+    public void initialize() {
+        placement = HudLayout.register("island", "Island", this::defaultBounds, true);
+    }
+    private void defaultBounds(HudLayout.Bounds bounds, int sw, int sh) {
+        float scale = module.scale.get().floatValue();
+        float w = Math.round(width.value()) * scale, h = Math.round(height.value()) * scale;
+        bounds.set(defaultCenter(sw, w, scale, shown != null || notification.value() > .001) - w / 2,
+                defaultTop(sh, h), w, h);
+    }
+    private float defaultCenter(int sw, float w, float scale, boolean active) {
+        float offset = module.horizontal.get().floatValue();
+        return active ? Math.clamp(sw / 2f + offset, w / 2 + 4, Math.max(w / 2 + 4, sw - w / 2 - 4))
+                : IslandIdleLayout.anchor(sw, offset, scale);
+    }
+    private float defaultTop(int sh, float h) {
+        return Math.min(module.vertical.get().floatValue(), Math.max(0, sh - h - 4));
+    }
     public void clear() {
         current = previous = null; shown = null; lastTime = 0;
         notification.snap(0); detailReveal.snap(0); reveal.snap(0); width.snap(38); height.snap(20); radius.snap(10); blur.close();
@@ -75,7 +95,7 @@ public final class IslandRenderer {
     }
     public void render(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
-        if (!module.enabled() || mc.options.hideGui || mc.getOverlay() != null || (!module.screens.get() && mc.screen != null)) return;
+        if (!module.enabled() || mc.options.hideGui || mc.getOverlay() != null || (!module.screens.get() && mc.screen != null && !(mc.screen instanceof HudEditorScreen))) return;
         if (viewport == null || viewport.width() != g.guiWidth() || viewport.height() != g.guiHeight()) return;
         boolean active = module.queue.active != null && shown == module.queue.active && current != null;
         boolean idle = module.idle.get().equals("Always visible");
@@ -92,7 +112,9 @@ public final class IslandRenderer {
         float messageWidth = compact ? Math.min(available, Math.max(110, Math.max(current.title.width(), expanded ? current.detail.width() : 0)+64)) : 38;
         idleLayout.select(now, module.rotateSeconds.get());
         float anchor = IslandIdleLayout.anchor(g.guiWidth(), module.horizontal.get().floatValue(), scale);
-        float idleWidth = Math.min(IslandIdleLayout.available(g.guiWidth(),anchor,scale),idleLayout.width(module.display.get().equals("Rotate"),peek));
+        boolean moved = placement.customized();
+        float idleWidth = Math.min(moved ? available : IslandIdleLayout.available(g.guiWidth(),anchor,scale),
+                idleLayout.width(module.display.get().equals("Rotate"),peek));
         float wanted = idleWidth*(1-notice)+messageWidth*notice;
         float w = width.spring(wanted, dt*module.speed.get(), 19, .78);
         float notificationHeight = expanded ? (current.type == IslandQueue.Type.PROGRESS ? 62 : 48) : 30;
@@ -105,8 +127,17 @@ public final class IslandRenderer {
         if (glass) blur.capture(mc);
         else blur.close();
         g.nextStratum(); g.pose().pushMatrix();
-        float x = active || notice > .001 ? Math.clamp(g.guiWidth()/2f + module.horizontal.get().floatValue(), w*scale/2+4, Math.max(w*scale/2+4, g.guiWidth()-w*scale/2-4)) : anchor;
-        float y = Math.min(module.vertical.get().floatValue(), Math.max(0, g.guiHeight()-h*scale-4)) - (1-opacity)*24;
+        float x, y;
+        float slide = (1 - opacity) * 24;
+        if (moved) {
+            var bounds = placement.place(g.guiWidth(), g.guiHeight(), Math.round(w) * scale, Math.round(h) * scale);
+            x = bounds.x + bounds.width / 2;
+            y = Math.max(0, bounds.y - slide);
+            scale *= bounds.scale;
+        } else {
+            x = active || notice > .001 ? defaultCenter(g.guiWidth(), w * scale, scale, true) : anchor;
+            y = defaultTop(g.guiHeight(), h * scale) - slide;
+        }
         g.pose().translate(x, y); g.pose().scale(scale, scale);
         panel.surface(g, Math.round(w), Math.round(h), Math.round(r), opacity, viewport, blur.texture());
         float blend = Math.clamp((float)((now-changedAt)/.18), 0, 1);

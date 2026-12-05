@@ -1,7 +1,6 @@
 package com.scrimmy.client.notification;
 
 import com.scrimmy.client.theme.GlassStyle;
-import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.animation.Animation;
 import com.scrimmy.client.animation.AnimationStyle;
 import com.scrimmy.client.render.ClientFonts;
@@ -39,15 +38,17 @@ abstract class GlassToastRenderer {
         if (generation != toast.generation()) toast.reveal.snap(0);
         revision = fontRevision; generation = toast.generation();
     }
+    final float measure(ToastQueue.Toast toast, int screenWidth, double dt, boolean animated) {
+        if (name == null || revision != ClientFonts.revision() || generation != toast.generation()
+                || toast.reveal.value() < .001f) return 0;
+        float available = Math.max(32, Math.min(260, screenWidth - 24));
+        return move(width, Math.min(desiredWidth(), available), dt, animated);
+    }
+
     final void render(GuiGraphics g, ToastQueue.Toast toast, NotificationSettings settings, AnimationStyle motion,
-                      double dt, ScreenRectangle viewport, TextureSetup texture) {
-        if (name == null || revision != ClientFonts.revision() || generation != toast.generation()) return;
-        float reveal = toast.reveal.value(), opacity = Math.clamp(reveal, 0, 1);
-        if (opacity < .001f) return;
-        var theme = ScrimmyClient.THEME;
-        boolean animated = theme.animations.get();
-        float available = Math.max(32, Math.min(260, g.guiWidth() - 24));
-        float w = move(width, Math.min(desiredWidth(), available), dt, animated);
+                      double dt, boolean animated, float w, float x, float y, float scale,
+                      ScreenRectangle viewport, TextureSetup texture) {
+        float opacity = Math.clamp(toast.reveal.value(), 0, 1);
         float background = move(backgroundOpacity, settings.opacity.get(), dt, animated);
         float corner = move(radius, settings.radius(style, GlassStyle.radius(GlassStyle.MEDIUM)), dt, animated);
         float accentMix = move(tint, settings.accentTint.get() ? 1 : 0, dt, animated);
@@ -55,13 +56,9 @@ abstract class GlassToastRenderer {
         int accent = GlassStyle.accent();
         int stateColor = GradientSetting.mix(GlassStyle.MUTED,
                 GradientSetting.mix(GlassStyle.TEXT, GlassStyle.readableText(accent), accentMix), state);
-        boolean right = settings.position.get().endsWith("Right"), bottom = settings.position.get().startsWith("Bottom");
-        float x = right ? g.guiWidth() - 12 - w / 2 : 12 + w / 2;
-        x += (right ? 1 : -1) * (w + 20) * (1 - reveal);
-        float y = bottom ? g.guiHeight() - 12 - style.height() - toast.offset.value() : 12 + toast.offset.value();
         g.pose().pushMatrix();
         g.pose().translate(x, y);
-        float zoom = 1 - motion.zoom() * (1 - opacity);
+        float zoom = scale * (1 - motion.zoom() * (1 - opacity));
         g.pose().scale(zoom, zoom);
         panel.surface(g, Math.round(w), style.height(), Math.round(corner), opacity, background, viewport, texture);
         content(g, toast, w, opacity, state, stateColor, viewport);

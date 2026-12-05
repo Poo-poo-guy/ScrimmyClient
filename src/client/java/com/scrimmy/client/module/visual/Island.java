@@ -125,6 +125,7 @@ public final class Island extends Module {
     }
     @Override public void initialize() {
         IslandManager.bind(this);
+        renderer.initialize();
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> idleWidgets.joined(client.level,System.nanoTime()*1e-9));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             queue.clear(); renderer.clear(); idleWidgets.disconnected(); demoStart = -1; epoch++;

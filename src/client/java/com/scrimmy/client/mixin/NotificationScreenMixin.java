@@ -1,5 +1,6 @@
 package com.scrimmy.client.mixin;
 
+import com.scrimmy.client.gui.HudEditorScreen;
 import com.scrimmy.client.notification.NotificationRenderer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -12,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class NotificationScreenMixin {
     @Inject(method = "renderWithTooltipAndSubtitles", at = @At("TAIL"))
     private void scrimmy$notifications(GuiGraphics graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        NotificationRenderer.render(graphics);
+        if (!((Object) this instanceof HudEditorScreen)) NotificationRenderer.render(graphics);
     }
 }
