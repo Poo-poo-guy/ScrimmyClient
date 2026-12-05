@@ -1,5 +1,7 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.hud.HudLayout;
+
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.basefinding.BaseLikelihood;
@@ -47,12 +49,14 @@ public final class ChunkFinderRenderer implements AutoCloseable {
     private float labelResponse = 1;
     private final RoundedRenderer.ReusablePanel toastPanel = new RoundedRenderer.ReusablePanel();
     private String toastText;
-    private int toastWidth;
     private long toastTime;
 
     public ChunkFinderRenderer(Basefinding module) { this.module = module; }
 
+    private HudLayout.Element toastPlacement;
+
     public void initialize() {
+        toastPlacement = HudLayout.register("chunk_finder_toast", "ChunkFinder status", this::toastBounds);
         // Reserve all CPU vertex storage before the first world frame.
         geometry.reserve(MAX_CACHED * 72);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("scrimmyclient", "chunk_finder"),
@@ -61,7 +65,6 @@ public final class ChunkFinderRenderer implements AutoCloseable {
 
     public void toast(String text) {
         toastText = text; toastTime = System.nanoTime();
-        toastWidth = ClientFonts.width(text) + 20;
     }
 
     public void clear() {
@@ -224,18 +227,39 @@ public final class ChunkFinderRenderer implements AutoCloseable {
         }
     }
 
+    private int toastWidth(int sw) {
+        int text = toastText == null ? 0 : ClientFonts.width(toastText);
+        return Math.min(sw - 16, Math.max(text, ClientFonts.width("ChunkFinder")) + 20);
+    }
+
+    private void toastBounds(HudLayout.Bounds bounds, int sw, int sh) {
+        int width = toastWidth(sw);
+        bounds.set(sw - width - 8, 12, width, 34);
+    }
+
     private void drawToast(GuiGraphics g) {
         if (toastText == null || !module.active() || screen == null) return;
         double age = (System.nanoTime() - toastTime) / 1_000_000_000.0;
         if (age > 5) { toastText = null; return; }
         double opacity = Math.min(1, age / .3) * Math.min(1, (5 - age) / .5);
-        toastWidth = Math.max(ClientFonts.width(toastText), ClientFonts.width("ChunkFinder")) + 20;
-        int width = Math.min(toastWidth, screenWidth - 16);
-        float x = screenWidth - width / 2f - 8 + (float)((1 - opacity) * (width + 8));
-        g.pose().pushMatrix(); g.pose().translate(x, 12);
+        int width = toastWidth(screenWidth);
+        float x = screenWidth - width / 2f - 8, y = 12, scale = 1;
+        float slide = (float) ((1 - opacity) * (width + 8));
+        boolean moved = toastPlacement.customized();
+        if (moved) {
+            var bounds = toastPlacement.place(screenWidth, screenHeight, width, 34);
+            x = Math.min(bounds.x + slide, screenWidth - bounds.width) + bounds.width / 2;
+            y = bounds.y;
+            scale = bounds.scale;
+        } else x += slide;
+        g.pose().pushMatrix(); g.pose().translate(x, y).scale(scale, scale);
         toastPanel.surface(g, width, 34, GlassStyle.radius(GlassStyle.MEDIUM), opacity, screen, blur.texture());
         ClientFonts.draw(g, "ChunkFinder", -width / 2f + 10, 5, alpha(GlassStyle.TEXT, opacity));
-        ClientFonts.draw(g, toastText, -width / 2f + 10, 20, alpha(GlassStyle.TEXT, opacity));
+        if (moved) {
+            float fit = Math.min(1, Math.max(1, width - 20f) / Math.max(1, ClientFonts.widthExact(toastText)));
+            g.pose().translate(-width / 2f + 10, 20).scale(fit);
+            ClientFonts.draw(g, toastText, 0, 0, alpha(GlassStyle.TEXT, opacity));
+        } else ClientFonts.draw(g, toastText, -width / 2f + 10, 20, alpha(GlassStyle.TEXT, opacity));
         g.pose().popMatrix();
     }
 

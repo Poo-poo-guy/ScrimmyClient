@@ -68,17 +68,24 @@ public final class ClickGui extends Screen {
     private String[] tooltipLines = new String[0];
     private int tooltipWidth, tooltipFontRevision = -1;
     private float open, dt, scale;
-    private boolean closing, pointerDown;
+    private boolean closing, openHudEditor, pointerDown;
     private Panel draggedPanel, activePanel;
     private float dragOffsetX, dragOffsetY;
     private Setting<?> activeSetting;
     private GuiTransform.Track activeTrack;
     private int activeColorChannel = -1;
     private Module bindingModule;
-    private boolean bindingGui;
+    private boolean bindingGui, bindingHudEditor;
     private GuiTransform transform;
     private int drawnAccent;
     private final Animation guiKeyHover = new Animation(), resetHover = new Animation();
+    private final ActionSetting editHud = new ActionSetting("editHud", "Edit HUD", this::openHudEditor);
+    private final ActionSetting editHudKey = new ActionSetting("editHudKey", "Edit HUD key", () -> {
+        bindingHudEditor = true;
+        bindingGui = false;
+        bindingModule = null;
+    });
+    private final List<Setting<?>> appearanceSettings = new ArrayList<>();
     private String tooltip;
     private float tooltipTime;
     private String lastTooltip, hoveredTooltip;
@@ -98,7 +105,10 @@ public final class ClickGui extends Screen {
             visuals.put(m, new Visual());
             for (Setting<?> setting : m.settings()) controls.put(setting, new ControlVisual(setting));
         });
-        for (Setting<?> setting : theme.settings()) controls.put(setting, new ControlVisual(setting));
+        appearanceSettings.add(editHud);
+        appearanceSettings.add(editHudKey);
+        appearanceSettings.addAll(theme.settings());
+        for (Setting<?> setting : appearanceSettings) controls.put(setting, new ControlVisual(setting));
         sidebar = theme.clickGuiStyle.get().equals("Sidebar") ? new Sidebar() : null;
     }
 
@@ -115,6 +125,15 @@ public final class ClickGui extends Screen {
         if (draggedPanel != null) draggedPanel.persistPosition();
         closing = true; activeSetting = null; activeTrack = null; draggedPanel = null; activePanel = null; scrolling = false;
     }
+    private void openHudEditor() {
+        openHudEditor = true;
+        onClose();
+    }
+
+    private void finishClose() {
+        minecraft.setScreen(openHudEditor ? new HudEditorScreen(config) : null);
+    }
+
     @Override public void removed() {
         if (draggedPanel != null) draggedPanel.persistPosition();
         blur.close();
@@ -153,7 +172,7 @@ public final class ClickGui extends Screen {
         if (transform.scale() != renderedScale || transform.minecraftScale() != minecraft.getWindow().getGuiScale())
             transform.update(renderedScale, minecraft.getWindow().getGuiScale());
         drawnAccent = theme.colors.displayed();
-        if (closing && open < .001f && panelsClosed()) { minecraft.setScreen(null); return; }
+        if (closing && open < .001f && panelsClosed()) { finishClose(); return; }
         float mx = localX(minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()));
         float my = localY(minecraft.mouseHandler.getScaledYPos(minecraft.getWindow()));
         int logicalWidth = Math.max(1, (int)(width / scale));
@@ -178,7 +197,7 @@ public final class ClickGui extends Screen {
                 : module.category().ordinal() + index * .35;
             v.reveal = reveal(v.revealMotion, order);
         }
-        for (Setting<?> setting : theme.settings()) animateSetting(setting);
+        for (Setting<?> setting : appearanceSettings) animateSetting(setting);
         appearance.expansion = motion(appearance.expandMotion, appearance.expanded ? 1 : 0);
         appearance.reveal = reveal(appearance.revealMotion, Category.CLIENT.ordinal() + (closing ? 0 : modules.in(Category.CLIENT).size() * .35));
         motion(guiBinding, bindingGui ? 1 : 0);
@@ -309,7 +328,7 @@ public final class ClickGui extends Screen {
     }
 
     private void renderAppearance(GuiGraphics g, int x, int y, int w, float mx, float my) {
-        for (Setting<?> setting : theme.settings()) {
+        for (Setting<?> setting : appearanceSettings) {
             renderSetting(g, setting, x, y, w, mx, my);
             y += settingHeight(setting);
         }
@@ -373,7 +392,10 @@ public final class ClickGui extends Screen {
             drawClipped(g, group.label(), x + 6, y + 12, w - 24, blend(TEXT, drawnAccent, visual.group.value()));
             draw(g, group.get() ? "-" : "+", x + w - 15, y + 12, MUTED);
         } else if (setting instanceof ActionSetting action) {
-            drawClipped(g, action.label(), x + 6, y + 12, w - 12, TEXT);
+            boolean binding = action == editHudKey && bindingHudEditor;
+            String label = action.label();
+            if (action == editHudKey) label = binding ? "Press a key (Esc clears)" : label + ": " + keyName(config.hudEditorKey());
+            drawClipped(g, label, x + 6, y + 12, w - 12, binding ? drawnAccent : TEXT);
             if (hovered && action.key().endsWith("Preset")) {
                 HitParticles hit = modules.find(HitParticles.class);
                 if (hit != null) tooltip = hit.presetStatus();
@@ -565,7 +587,7 @@ public final class ClickGui extends Screen {
                     }
                     sy += settingHeight(setting);
                 }
-                if (my >= sy && my < sy + 32 && event.button() == 0) { bindingModule = module; bindingGui = false; }
+                if (my >= sy && my < sy + 32 && event.button() == 0) { bindingModule = module; bindingGui = false; bindingHudEditor = false; }
                 return true;
             }
             cursor += expanded;
@@ -578,7 +600,7 @@ public final class ClickGui extends Screen {
             cursor += ROW;
             if (my < cursor || my >= cursor + Math.round(appearanceHeight() * appearance.expansion)) return true;
             int sy = cursor + 4;
-            for (Setting<?> setting : theme.settings()) {
+            for (Setting<?> setting : appearanceSettings) {
                 if (inside(mx, my, x + 9, sy, w - 18, settingHeight(setting))) {
                     settingClick(p, setting, x + 9, sy, w - 18, mx, my, event.button());
                     return true;
@@ -592,7 +614,7 @@ public final class ClickGui extends Screen {
 
     private void appearanceClick(float mouseY, int y, int button) {
         if (button != 0) return;
-        if (mouseY >= y && mouseY < y + 35) { bindingGui = true; bindingModule = null; }
+        if (mouseY >= y && mouseY < y + 35) { bindingGui = true; bindingHudEditor = false; bindingModule = null; }
         else if (mouseY >= y + 35 && mouseY < y + 70) {
             config.reset();
             for (Panel panel : panels) panel.state = config.panel(panel.category);
@@ -713,6 +735,12 @@ public final class ClickGui extends Screen {
         return true;
     }
     @Override public boolean keyPressed(KeyEvent event) {
+        if (openHudEditor) return true;
+        if (bindingHudEditor) {
+            config.hudEditorKey(event.key() == GLFW.GLFW_KEY_ESCAPE ? -1 : event.key());
+            bindingHudEditor = false;
+            return true;
+        }
         if (islandKey != null) { islandKey.set(event.key() == GLFW.GLFW_KEY_ESCAPE ? -1 : event.key()); islandKey = null; return true; }
         if (islandText != null) {
             if (event.key() == GLFW.GLFW_KEY_ESCAPE) islandText = null;
@@ -746,6 +774,10 @@ public final class ClickGui extends Screen {
             bindingGui = false; return true;
         }
         if (sidebar != null && !closing && sidebar.keyPressed(event)) return true;
+        if (!closing && event.key() == config.hudEditorKey() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
+            openHudEditor();
+            return true;
+        }
         if (event.key() == config.guiKey() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
             if (closing) closing = false; else onClose();
             return true;
@@ -787,7 +819,7 @@ public final class ClickGui extends Screen {
     }
     private int appearanceHeight() {
         int height = 78;
-        for (Setting<?> setting : theme.settings()) height += settingHeight(setting);
+        for (Setting<?> setting : appearanceSettings) height += settingHeight(setting);
         return height;
     }
     private int moduleSettingsHeight(Module module) {
@@ -1114,7 +1146,7 @@ public final class ClickGui extends Screen {
             seconds = firstFrame ? 0 : dt * theme.animationSpeed.get() * rate;
             firstFrame = false;
             open = ease(window, closing ? 0 : 1, closing ? SidebarMotion.WINDOW_CLOSE : SidebarMotion.WINDOW_OPEN, 0);
-            if (closing && open == 0) { minecraft.setScreen(null); return; }
+            if (closing && open == 0) { finishClose(); return; }
             if (open <= SidebarMotion.EPSILON) return;
 
             useWindowFrame(open);
@@ -1407,7 +1439,7 @@ public final class ClickGui extends Screen {
         }
 
         private List<Setting<?>> settingsList(Card pane) {
-            return pane.module == null ? theme.settings() : pane.module.settings();
+            return pane.module == null ? appearanceSettings : pane.module.settings();
         }
 
         private int updateSettings() {
@@ -1537,7 +1569,7 @@ public final class ClickGui extends Screen {
                 rowY += height;
             }
             if (settings.module == null) appearanceClick(y, rowY, 0);
-            else if (y >= rowY && y < rowY + 32) { bindingModule = settings.module; bindingGui = false; }
+            else if (y >= rowY && y < rowY + 32) { bindingModule = settings.module; bindingGui = false; bindingHudEditor = false; }
         }
 
         private boolean inContent(float x, float y) {
@@ -1601,6 +1633,7 @@ public final class ClickGui extends Screen {
 
         private void clearEditing() {
             bindingGui = false;
+            bindingHudEditor = false;
             bindingModule = null;
             editingBlocks = null;
             islandText = null;

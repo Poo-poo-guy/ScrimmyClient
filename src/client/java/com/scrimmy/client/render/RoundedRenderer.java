@@ -65,6 +65,10 @@ public final class RoundedRenderer {
             fill.update(g, width, height, radius, color, FILL, viewport, null);
         }
 
+        public void outline(GuiGraphics g, int width, int height, int radius, int color, ScreenRectangle viewport) {
+            rim.update(g, width, height, radius, color, SELECTION, viewport, null);
+        }
+
         private static final class PanelShape implements GuiElementRenderState {
             private final Matrix3x2f pose = new Matrix3x2f();
             private int width, height, radius, color, kind;
