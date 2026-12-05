@@ -120,10 +120,15 @@ public final class RoundedRenderer {
 
     public static void surface(GuiGraphics g, int x, int y, int width, int height, int radius,
                                float opacity, TextureSetup texture) {
+        surface(g, x, y, width, height, radius, opacity, texture, 1);
+    }
+
+    public static void surface(GuiGraphics g, int x, int y, int width, int height, int radius,
+                               float opacity, TextureSetup texture, float blurMix) {
         TextureSetup none = TextureSetup.noTexture();
         // The shadow shader cuts out the panel interior using the same origin as the fill.
         submit(g, x, y, width, height, radius, shadowColor(opacity), SHADOW, none);
-        int weight = texture == null ? 0 : ThemeSurfaces.blurWeight(ScrimmyClient.THEME.opacity.get());
+        int weight = texture == null ? 0 : ThemeSurfaces.blurWeight(ScrimmyClient.THEME.opacity.get(), blurMix);
         submit(g, x, y, width, height, radius, GlassStyle.alpha(ThemeSurfaces.tint(), opacity), weight,
                 weight == 0 ? none : texture);
         submit(g, x, y, width, height, radius, rimColor(opacity), RIM, none);

@@ -23,6 +23,7 @@ public final class Theme {
     public final NumberSetting panelWidth = new NumberSetting("panelWidth", "Panel width", 200, 160, 280, 10);
     public final BooleanSetting animations = new BooleanSetting("animations", "Animations", true);
     public final ModeSetting clickGuiStyle = new ModeSetting("clickGuiStyle", "ClickGUI style", "Panels", "Panels", "Sidebar");
+    public final ModeSetting guiAnimations = new ModeSetting("guiAnimations", "GUI animations", "Normal", "Normal", "Fast", "Off");
 
     public final NotificationSettings notifications = new NotificationSettings();
     private final List<Setting<?>> settings;
@@ -31,6 +32,7 @@ public final class Theme {
                 accent, glassTint, blur, opacity, radius, glow, shadow, guiScale, panelWidth, animations));
         all.addAll(notifications.settings());
         all.add(clickGuiStyle);
+        all.add(guiAnimations);
         settings = List.copyOf(all);
     }
     public List<Setting<?>> settings() { return settings; }
