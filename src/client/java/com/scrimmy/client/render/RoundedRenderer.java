@@ -81,7 +81,6 @@ public final class RoundedRenderer {
                 this.viewport = viewport;
                 this.texture = texture == null ? TextureSetup.noTexture() : texture;
                 pose.set(g.pose());
-                if (texture == null && kind == SHADOW) pose.translate(0, GlassStyle.SHADOW_OFFSET);
                 g.guiRenderState.submitGuiElement(this);
             }
             @Override public RenderPipeline pipeline() { return texture == TextureSetup.noTexture() ? SOLID : GLASS; }
@@ -122,7 +121,8 @@ public final class RoundedRenderer {
     public static void surface(GuiGraphics g, int x, int y, int width, int height, int radius,
                                float opacity, TextureSetup texture) {
         TextureSetup none = TextureSetup.noTexture();
-        submit(g, x, y + GlassStyle.SHADOW_OFFSET, width, height, radius, shadowColor(opacity), SHADOW, none);
+        // The shadow shader cuts out the panel interior using the same origin as the fill.
+        submit(g, x, y, width, height, radius, shadowColor(opacity), SHADOW, none);
         int weight = texture == null ? 0 : ThemeSurfaces.blurWeight(ScrimmyClient.THEME.opacity.get());
         submit(g, x, y, width, height, radius, GlassStyle.alpha(ThemeSurfaces.tint(), opacity), weight,
                 weight == 0 ? none : texture);
