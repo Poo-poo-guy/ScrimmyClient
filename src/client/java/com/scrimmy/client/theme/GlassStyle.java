@@ -17,7 +17,7 @@ public final class GlassStyle {
     public static final int SMALL = 4, MEDIUM = 8, LARGE = 14;
     public static final float BORDER_WIDTH = 1, BORDER_TOP = .115f, BORDER_BOTTOM = .08f;
     public static final float TOP_HIGHLIGHT = .045f, HIGHLIGHT_DEPTH = .22f;
-    public static final int SHADOW_SPREAD = 16, SHADOW_OFFSET = 4;
+    public static final int SHADOW_SPREAD = 16;
     public static final float SHADOW_OPACITY = .54f, SHADOW_FALLOFF = 5;
     public static final int BLUR_BASE_RADIUS = 6, BLUR_RADIUS_STEP = 2;
     public static final float MIN_TINT_OPACITY = .82f, TINT_COLOR_INFLUENCE = .055f;
