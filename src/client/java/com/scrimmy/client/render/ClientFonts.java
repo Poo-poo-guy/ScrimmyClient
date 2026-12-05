@@ -119,16 +119,28 @@ public final class ClientFonts {
             }
         }
     }
-    private static int layoutWidth(String text) {
+    private static int layoutWidth(String text, boolean bold) {
         float width = 0;
-        for (Family family : FAMILIES) width = Math.max(width, family.layout(text, false).width);
+        for (Family family : FAMILIES) width = Math.max(width, family.layout(text, bold).width);
         return (int)Math.ceil(width);
+    }
+    /** Fit text against every family so a font transition cannot make a retained label overflow. */
+    public static String fit(String text, int width, boolean bold) {
+        if (width <= 0) return "";
+        if (layoutWidth(text, bold) <= width) return text;
+        if (layoutWidth("…", bold) > width) return "";
+        for (int end = text.length(); end > 0;) {
+            end = text.offsetByCodePoints(end, -1);
+            String shortened = text.substring(0, end).stripTrailing() + "…";
+            if (layoutWidth(shortened, bold) <= width) return shortened;
+        }
+        return "…";
     }
     public static String[] wrap(String text, int width) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : text.split(" ")) {
-            if (!line.isEmpty() && layoutWidth(line + " " + word) > width) { lines.add(line.toString()); line.setLength(0); }
+            if (!line.isEmpty() && layoutWidth(line + " " + word, false) > width) { lines.add(line.toString()); line.setLength(0); }
             if (!line.isEmpty()) line.append(' ');
             line.append(word);
         }
