@@ -4,6 +4,8 @@ import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.activity.*;
 import com.scrimmy.client.gui.ActivityLogScreen;
 import com.scrimmy.client.gui.ActivityLogKeyScreen;
+import com.scrimmy.client.island.IslandManager;
+import com.scrimmy.client.island.IslandQueue;
 import com.google.gson.JsonObject;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
@@ -23,9 +25,13 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.lwjgl.glfw.GLFW;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntConsumer;
 
 /** Local, live-only packet evidence. Never requests chunks, sends packets or registers content. */
 public final class ActivityLog extends Module implements SoundFinderRenderer.Provider {
+    private static final long ISLAND_SUMMARY_WINDOW = TimeUnit.SECONDS.toNanos(6);
     public static final String[] CATEGORIES={"Sound", "Player", "Block", "World", "Items", "Mobs", "Item frames", "Armor stands", "Minecarts", "Boats"};
     public final BooleanSetting sounds, players, blocks, worldEvents, items, mobs, frames, stands, minecarts, boats, undergroundOnly;
     public final NumberSetting mergeRadius, mergeWindow, maxEntries, expireDays, maxFileMb, recentMinutes, maxDistance,
@@ -45,7 +51,17 @@ public final class ActivityLog extends Module implements SoundFinderRenderer.Pro
     private String server, session=UUID.randomUUID().toString();
     private boolean panelKeyDown, connected;
     private long sequence;
+    private long islandSummaryAt;
+    private IslandBatch islandBatch;
     private int ticks;
+
+    /** The worker updates this counter directly. Only the client thread owns its lifetime and posts. */
+    private static final class IslandBatch implements IntConsumer {
+        final long token;
+        final AtomicLong recorded = new AtomicLong();
+        IslandBatch(long token) { this.token = token; }
+        @Override public void accept(int count) { recorded.addAndGet(count); }
+    }
 
     public ActivityLog() {
         super("ActivityLog","Remember live positional activity across relogs",Category.BASEFINDING);
@@ -155,20 +171,57 @@ public final class ActivityLog extends Module implements SoundFinderRenderer.Pro
         String next=server(mc);
         if (Objects.equals(next,server) && server!=null) return;
         drain(); server=next; session=UUID.randomUUID().toString(); sequence=0;
+        resetIslandSummary();
         world=mc.level; clusterUpdates.clear(); capture.clear(); clearMarkers(); history.open(server,policy());
     }
     private void disconnect() {
         connected=false; drain(); history.open(null,policy()); server=null; world=null; pending.clear(); clusterUpdates.clear(); capture.clear(); clearMarkers();
+        resetIslandSummary();
     }
     private void changeWorld(ClientLevel next) {
         drain(); world=next; clusterUpdates.clear(); capture.clear(); clearMarkers();
+        resetIslandSummary();
         if(history!=null)history.clearClusters();
     }
     private void clearMarkers() { waypoints.clear(); markerSources.clear(); markerEntries.clear(); if (renderer!=null) renderer.clear(); }
     private void drain() {
-        if (history==null) return;
-        if (!pending.isEmpty()) { history.accept(List.copyOf(pending)); pending.clear(); }
-        if (!clusterUpdates.isEmpty()) { history.clusters(List.copyOf(clusterUpdates)); clusterUpdates.clear(); }
+        if (history==null || pending.isEmpty() && clusterUpdates.isEmpty()) return;
+        IntConsumer recorded = islandCounter();
+        if (!pending.isEmpty()) { history.accept(List.copyOf(pending), recorded); pending.clear(); }
+        if (!clusterUpdates.isEmpty()) { history.clusters(List.copyOf(clusterUpdates), recorded); clusterUpdates.clear(); }
+    }
+
+    private IntConsumer islandCounter() {
+        if (!enabled() || !connected || world == null) return null;
+        long token = IslandManager.deliveryToken(IslandManager.ACTIVITY_LOG);
+        if (token < 0) return null;
+        if (islandBatch == null || islandBatch.token != token) {
+            islandBatch = new IslandBatch(token);
+            islandSummaryAt = 0;
+        }
+        return islandBatch;
+    }
+
+    private void publishIslandSummary() {
+        if (islandBatch == null) return;
+        if (islandBatch.token != IslandManager.deliveryToken(IslandManager.ACTIVITY_LOG)) {
+            resetIslandSummary();
+            return;
+        }
+        if (islandBatch.recorded.get() == 0) return;
+        long now = System.nanoTime();
+        if (islandSummaryAt == 0) islandSummaryAt = now + ISLAND_SUMMARY_WINDOW;
+        if (now - islandSummaryAt < 0) return;
+        long count = islandBatch.recorded.getAndSet(0);
+        IslandManager.post("ActivityLog:summary", IslandManager.ACTIVITY_LOG, IslandQueue.Type.INFO,
+                "New activity", count == 1 ? "1 event logged" : count + " events logged",
+                null, IslandManager.INFO_PRIORITY, 0, 0);
+        islandSummaryAt = 0;
+    }
+
+    private void resetIslandSummary() {
+        islandBatch = null;
+        islandSummaryAt = 0;
     }
     private void maintenance(Minecraft mc) {
         if (mc.level!=world) changeWorld(mc.level);
@@ -177,12 +230,14 @@ public final class ActivityLog extends Module implements SoundFinderRenderer.Pro
         if (down && !panelKeyDown && mc.screen==null) openPanel(); panelKeyDown=down;
         if (++ticks%20==0) history.policy(policy());
         drain();
+        publishIslandSummary();
     }
     @Override public void onTick(Minecraft mc) {
         if(ticks%5==0 && mc.player!=null && world!=null)refreshMarkers(mc,System.currentTimeMillis());
     }
     @Override protected void onDisable() {
         drain(); clusterUpdates.clear(); capture.clear(); clearMarkers();
+        resetIslandSummary();
         if(history!=null) {history.clearClusters();history.flush();}
     }
     @Override protected void onSettingChanged(Setting<?> setting) {

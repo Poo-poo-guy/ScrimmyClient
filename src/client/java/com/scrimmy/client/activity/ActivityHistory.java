@@ -8,6 +8,7 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntConsumer;
 
 /** All merging, pruning, JSON work and disk I/O belongs to this single ordered worker. */
 public final class ActivityHistory implements AutoCloseable {
@@ -65,7 +66,8 @@ public final class ActivityHistory implements AutoCloseable {
         if (file!=null) { prune(System.currentTimeMillis()); publish(); dirty=true; }
     }); }
     public void clearClusters() { worker.execute(clusters::clear); }
-    public void clusters(List<ActivityCluster> updates) {
+    public void clusters(List<ActivityCluster> updates) { clusters(updates, null); }
+    public void clusters(List<ActivityCluster> updates, IntConsumer recorded) {
         if (updates.isEmpty()) return;
         if (queued.addAndGet(updates.size())>32768) { queued.addAndGet(-updates.size()); error="ActivityLog cluster queue full"; return; }
         worker.execute(() -> { try { guarded(() -> {
@@ -83,6 +85,7 @@ public final class ActivityHistory implements AutoCloseable {
                 String key=c.session()+":"+c.dimension()+":"+c.category()+":"+((int)Math.floor(c.x())>>4)+":"+((int)Math.floor(c.z())>>4);
                 if(changed.contains(key))groups.computeIfAbsent(key,k->new ArrayList<>()).add(c);
             }
+            int recordedGroups = 0;
             for(var group:groups.values()) {
                 if(group.size()<2)continue;
                 double x=0,y=0,z=0; boolean below=false; long time=0;
@@ -90,11 +93,14 @@ public final class ActivityHistory implements AutoCloseable {
                 var c=group.getFirst();
                 merge(new ActivityEntry(UUID.randomUUID().toString(),c.session(),c.dimension(),c.category(),c.category(),
                         group.size()+" "+c.category().toLowerCase(Locale.ROOT),c.category(),x/group.size(),y/group.size(),z/group.size(),time,time,1,below,false,group.size(),0));
+                if (recorded != null) recordedGroups++;
             }
             prune(now); publish(); dirty=true;
+            if (recordedGroups > 0 && generation == requestedGeneration) recorded.accept(recordedGroups);
         }); } finally { queued.addAndGet(-updates.size()); } });
     }
-    public void accept(List<ActivityEntry> batch) {
+    public void accept(List<ActivityEntry> batch) { accept(batch, null); }
+    public void accept(List<ActivityEntry> batch, IntConsumer recorded) {
         if (batch.isEmpty()) return;
         int pending=queued.addAndGet(batch.size());
         if (pending>32768) { queued.addAndGet(-batch.size()); error="Capture queue full; reduce capture categories"; return; }
@@ -102,6 +108,7 @@ public final class ActivityHistory implements AutoCloseable {
             if (file==null || !loaded) return;
             for (ActivityEntry e:batch) merge(e);
             prune(System.currentTimeMillis()); publish(); dirty=true;
+            if (recorded != null && generation == requestedGeneration) recorded.accept(batch.size());
         }); } finally { queued.addAndGet(-batch.size()); } });
     }
     private void merge(ActivityEntry event) {

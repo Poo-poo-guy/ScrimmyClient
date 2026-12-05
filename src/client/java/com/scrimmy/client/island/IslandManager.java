@@ -5,6 +5,9 @@ import net.minecraft.client.Minecraft;
 
 /** Public event API. No module-toggle listener is installed here. */
 public final class IslandManager {
+    public static final String DRILL_TRAIL = "DrillTrail", CHUNK_FINDER = "ChunkFinder";
+    public static final String ACTIVITY_LOG = "ActivityLog", AUTO_TOTEM = "AutoTotem";
+    public static final int INFO_PRIORITY = 10, SUCCESS_PRIORITY = 20, WARNING_PRIORITY = 30, CRITICAL_PRIORITY = 40;
     private static volatile Island owner;
     private IslandManager() {}
     static Island module() { return owner; }
@@ -13,6 +16,11 @@ public final class IslandManager {
         Island module = owner;
         if (module == null || source == null || source.isBlank()) return;
         Minecraft.getInstance().execute(() -> module.registerSource(source));
+    }
+    /** Client thread only. A negative token means muted or disabled. Recheck before delivering deferred work. */
+    public static long deliveryToken(String source) {
+        Island module = owner;
+        return module == null || !module.accepting ? -1 : module.sourceToken(source);
     }
     /** Null icon selects the type's vector icon. Nonpositive duration uses the Island default. */
     public static void post(String key, String source, IslandQueue.Type type, String title, String detail,

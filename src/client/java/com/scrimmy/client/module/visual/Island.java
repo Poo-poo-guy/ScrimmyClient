@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Independent event HUD; existing modules intentionally do not post to it yet. */
+/** Independent event HUD with per-source delivery controls. */
 public final class Island extends Module {
     public final ModeSetting style = add(new ModeSetting("style", "Style", "Glass", "Glass", "Solid"));
     public final NumberSetting vertical = number("vertical", "Vertical offset", 10, 0, 300, 1);
@@ -33,7 +33,13 @@ public final class Island extends Module {
     public final IslandWidgets idleWidgets = new IslandWidgets(this);
     public final IslandQueue queue = new IslandQueue();
     public final IslandRenderer renderer = new IslandRenderer(this);
-    private final Map<String, BooleanSetting> sources = new LinkedHashMap<>();
+    private static final class Source {
+        final BooleanSetting setting;
+        long changedAt;
+        Source(BooleanSetting setting) { this.setting = setting; }
+    }
+    private final Map<String, Source> sources = new LinkedHashMap<>();
+    private long deliveryVersion, activatedAt;
     public volatile boolean accepting;
     public volatile long epoch;
     private int testType;
@@ -80,26 +86,37 @@ public final class Island extends Module {
         });
         group("sources", "Sources", false);
         settings().getLast().tooltip("Mute individual event sources; new sources start enabled.");
+        registerSource(IslandManager.DRILL_TRAIL);
+        registerSource(IslandManager.CHUNK_FINDER);
+        registerSource(IslandManager.ACTIVITY_LOG);
+        registerSource(IslandManager.AUTO_TOTEM);
     }
     private NumberSetting number(String key, String label, double value, double min, double max, double step) {
         return add(new NumberSetting(key, label, value, min, max, step));
     }
     public BooleanSetting registerSource(String source) {
-        BooleanSetting setting = sources.get(source);
-        if (setting == null) {
-            setting = add(new BooleanSetting("source:" + source, source, true));
+        Source entry = sources.get(source);
+        if (entry == null) {
+            BooleanSetting setting = add(new BooleanSetting("source:" + source, source, true));
             setting.tooltip("Allow Island events from " + source + ".");
-            sources.put(source, setting); changed();
+            entry = new Source(setting);
+            sources.put(source, entry); changed();
         }
-        return setting;
+        return entry.setting;
+    }
+    public long sourceToken(String source) {
+        Source entry = sources.get(source);
+        return entry == null || !entry.setting.get() ? -1 : Math.max(activatedAt, entry.changedAt);
     }
     @Override protected void onSettingChanged(Setting<?> setting) {
         if (setting == weatherSource || setting == allowWeather || setting == location || setting == weatherRefresh || (widgets.length > 8 && setting == widgets[8])) idleWidgets.cancelWeather();
-        if (setting instanceof BooleanSetting b && setting.key().startsWith("source:") && !b.get())
-            queue.mute(setting.label(), System.nanoTime()*1e-9);
+        if (setting instanceof BooleanSetting b && setting.key().startsWith("source:")) {
+            sources.get(setting.label()).changedAt = ++deliveryVersion;
+            if (!b.get()) queue.mute(setting.label(), System.nanoTime()*1e-9);
+        }
     }
     @Override public JsonObject extraConfig() {
-        JsonObject json = new JsonObject(); sources.forEach((name, setting) -> json.addProperty(name, setting.get())); return json;
+        JsonObject json = new JsonObject(); sources.forEach((name, source) -> json.addProperty(name, source.setting.get())); return json;
     }
     @Override public void extraConfig(JsonObject json) {
         for (var entry : json.entrySet()) {
@@ -111,9 +128,10 @@ public final class Island extends Module {
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> idleWidgets.joined(client.level,System.nanoTime()*1e-9));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             queue.clear(); renderer.clear(); idleWidgets.disconnected(); demoStart = -1; epoch++;
+            activatedAt = ++deliveryVersion;
         });
     }
-    @Override protected void onEnable() { epoch++; accepting = true; }
+    @Override protected void onEnable() { epoch++; activatedAt = ++deliveryVersion; accepting = true; }
     @Override protected void onDisable() { accepting = false; epoch++; queue.clear(); renderer.clear(); idleWidgets.cancelWeather(); demoStart = -1; }
     public void prepare() { renderer.prepare(); }
     @Override public void onTick(Minecraft client) {

@@ -6,12 +6,15 @@ import com.scrimmy.client.basefinding.*;
 import com.scrimmy.client.basefinding.HumanActivityAnalysis.*;
 import com.scrimmy.client.gui.ChunkFinderV2Screen;
 import com.scrimmy.client.gui.ChunkFinderV2KeyScreen;
+import com.scrimmy.client.island.IslandManager;
+import com.scrimmy.client.island.IslandQueue;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.render.ChunkFinderV2Renderer;
 import com.scrimmy.client.render.ClientFonts;
 import com.scrimmy.client.setting.*;
 import com.scrimmy.client.trail.TunnelAnalysis;
+import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
@@ -26,6 +29,8 @@ import java.util.concurrent.*;
 
 /** Separate, opt-in human activity scoring. No network or common-side content. */
 public final class ChunkFinderV2 extends Module {
+    private static final long ISLAND_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(20);
+    private static final double ISLAND_SCORE_INCREASE = 10;
     public final NumberSetting minimum, radius, topN, exposedWeight, tunnelWeight, leakWeight, growthWeight, surfaceWeight, neighbors;
     public final BooleanSetting grid, outlines, nametags;
     public final NumberSetting baseKey = new NumberSetting("baseKey", "Mark base key", GLFW.GLFW_KEY_B, -1, GLFW.GLFW_KEY_LAST, 1);
@@ -48,6 +53,9 @@ public final class ChunkFinderV2 extends Module {
     });
     private Future<List<Ranked>> task;
     private List<Ranked> ranked = List.of(), shown = List.of();
+    private final Long2DoubleOpenHashMap announcedChunks = new Long2DoubleOpenHashMap();
+    private long nextIslandAnnouncement;
+    private long islandWorldRevision;
     private boolean marksFailed;
     private boolean dirty = true, baseDown, notBaseDown;
     private int ticks;
@@ -151,6 +159,8 @@ public final class ChunkFinderV2 extends Module {
     }
     private void session(ClientLevel next) {
         if (next == world) return;
+        announcedChunks.clear();
+        islandWorldRevision++;
         world = next; resetScans(); marks.clear(); pendingMarks.clear(); loadingMarks = null; scope = null; marksFailed = false;
         if (next == null || files == null) return;
         Minecraft mc = Minecraft.getInstance(); String server;
@@ -201,12 +211,14 @@ public final class ChunkFinderV2 extends Module {
         if (mc.screen == null) { if (b && !baseDown) mark("base"); if (n && !notBaseDown) mark("not base"); }
         baseDown = b; notBaseDown = n;
         terrainScanner.tick(mc); trailScanner.tick(mc); geodeScanner.tick(mc);
+        boolean ranksUpdated = false;
         if (task != null && task.isDone()) {
             try {
                 // Keep unaffected chunks flowing even when an active farm/shaft keeps changing.
                 ranked = task.get().stream().filter(r -> terrain.containsKey(r.key()) && !invalidResults.contains(r.key())).toList();
                 completedGeneration = submittedGeneration == generation ? generation : -1;
                 if (submittedGeneration != generation) dirty = true;
+                ranksUpdated = true;
             }
             catch (CancellationException ignored) { }
             catch (Exception e) { error("V2 feature analysis failed",e); }
@@ -231,6 +243,27 @@ public final class ChunkFinderV2 extends Module {
         if (ticks % 5 == 0) {
             ranked = ranked.stream().filter(r -> terrain.containsKey(r.key())).toList();
             shown = ranked.stream().filter(r -> r.score() >= minimum.get()).toList(); renderer.refresh();
+        }
+        if (ranksUpdated) announceHighScore();
+    }
+
+    private void announceHighScore() {
+        if (IslandManager.deliveryToken(IslandManager.CHUNK_FINDER) < 0) return;
+        long now = System.nanoTime();
+        if (nextIslandAnnouncement != 0 && now - nextIslandAnnouncement < 0) return;
+        double threshold = minimum.get();
+        // Results are already in descending score order and exclude invalidated chunks.
+        for (int i = 0; i < ranked.size(); i++) {
+            Ranked row = ranked.get(i);
+            if (row.score() < threshold || row.score() <= 0) break;
+            double previous = announcedChunks.get(row.key());
+            if (previous > 0 && row.score() - previous < ISLAND_SCORE_INCREASE) continue;
+            announcedChunks.put(row.key(), row.score());
+            nextIslandAnnouncement = now + ISLAND_INTERVAL_NANOS;
+            IslandManager.post("ChunkFinder:" + islandWorldRevision + ":" + row.key(), IslandManager.CHUNK_FINDER,
+                    IslandQueue.Type.SUCCESS, "High-score chunk", row.x() + ", " + row.z() + " · " + Math.round(row.score()) + "/100",
+                    null, IslandManager.SUCCESS_PRIORITY, 0, 0);
+            return;
         }
     }
     private boolean down(Minecraft mc, NumberSetting key) {
