@@ -1,6 +1,6 @@
 package com.scrimmy.client.module.basefinding;
 
-import com.scrimmy.client.ScrimmyClient;
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.cave.CaveAnalysis;
 import com.scrimmy.client.cave.CaveScanner;
 import com.scrimmy.client.module.Category;
@@ -78,7 +78,7 @@ public final class CaveAnalyzer extends Module {
 
     public int color() {
         int color = markerColor.get();
-        return color == markerColor.defaultValue() ? ScrimmyClient.THEME.accent.get() : color;
+        return color == markerColor.defaultValue() ? GlassStyle.accent() : color;
     }
 
     public void changed(ClientLevel level, LevelChunk chunk) {

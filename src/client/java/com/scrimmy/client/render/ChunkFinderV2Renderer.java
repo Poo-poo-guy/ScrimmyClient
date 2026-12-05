@@ -74,7 +74,7 @@ public final class ChunkFinderV2Renderer implements AutoCloseable {
         var camera = context.worldState().cameraRenderState; double cx = camera.pos.x, cy = camera.pos.y, cz = camera.pos.z;
         double y = mc.player.getY()+.05;
         if (module.outlines.get()) for (Ranked chunk : chunks) square(chunk.x(),chunk.z(),y,cx,cy,cz,color(chunk.score()),1.4f);
-        if (target != null) square(target.x(),target.z(),y,cx,cy,cz,0xffffe3a0,3);
+        if (target != null) square(target.x(),target.z(),y,cx,cy,cz,GlassStyle.accent(),3);
         for (Tag tag : tags) {
             tag.alpha += ((module.nametags.get()?1:0)-tag.alpha)*response;
             if (tag.alpha < .01) continue;
@@ -135,10 +135,10 @@ public final class ChunkFinderV2Renderer implements AutoCloseable {
             }
             border(g,gx+radius*cell,gy+radius*cell,cell,0xffedf6ff);
             if (target != null && Math.abs(target.x()-centerX)<=radius && Math.abs(target.z()-centerZ)<=radius)
-                border(g,gx+(target.x()-centerX+radius)*cell,gy+(target.z()-centerZ+radius)*cell,cell,0xffffe3a0);
+                border(g,gx+(target.x()-centerX+radius)*cell,gy+(target.z()-centerZ+radius)*cell,cell,GlassStyle.accent());
             ClientFonts.draw(g,centerX+", "+centerZ+" | "+module.ranked().size()+" scored",x+8,gy+size+5,0xffa9bbcb);
         }
-        if (targetText != null) ClientFonts.draw(g,targetText,8,sh-20,0xffffe3a0);
+        if (targetText != null) ClientFonts.draw(g,targetText,8,sh-20,GlassStyle.accent());
     }
     private void border(GuiGraphics g,int x,int y,int size,int color) {
         g.fill(x,y,x+size,y+1,color); g.fill(x,y+size-1,x+size,y+size,color);

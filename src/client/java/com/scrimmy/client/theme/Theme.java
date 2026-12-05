@@ -8,7 +8,8 @@ import com.scrimmy.client.notification.NotificationSettings;
 import com.scrimmy.client.animation.AnimationStyle;
 
 public final class Theme {
-    public final ColorSetting accent = new ColorSetting("accent", "Accent", 0xff70d6db);
+    public final ThemeAccent colors = new ThemeAccent();
+    public final ColorSetting accent = colors.picked;
     public final ColorSetting glassTint = new ColorSetting("glassTint", "Glass tint", 0xff152231);
     public final NumberSetting blur = new NumberSetting("blur", "Blur strength", 6, 0, 10, 1);
     public final NumberSetting opacity = new NumberSetting("opacity", "Panel opacity", 0.78, 0.3, 1, 0.01);
@@ -28,6 +29,7 @@ public final class Theme {
     public final NotificationSettings notifications = new NotificationSettings();
     private final List<Setting<?>> settings;
     public Theme() {
+        accent.tooltip("Choose a preset or design a custom accent.");
         var all = new ArrayList<Setting<?>>(List.of(style, animation, animationSpeed, font,
                 accent, glassTint, blur, opacity, radius, glow, shadow, guiScale, panelWidth, animations));
         all.addAll(notifications.settings());
@@ -36,6 +38,12 @@ public final class Theme {
         settings = List.copyOf(all);
     }
     public List<Setting<?>> settings() { return settings; }
-    public void onChange(Runnable callback) { settings.forEach(s -> s.onChange(callback)); }
-    public void reset() { settings.forEach(Setting::reset); }
+    public void onChange(Runnable callback) {
+        settings.forEach(s -> s.onChange(callback));
+        colors.choice().onChange(callback);
+    }
+    public void reset() {
+        settings.forEach(Setting::reset);
+        colors.reset();
+    }
 }

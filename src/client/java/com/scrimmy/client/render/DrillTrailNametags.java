@@ -1,7 +1,6 @@
 package com.scrimmy.client.render;
 
 import com.scrimmy.client.theme.GlassStyle;
-import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.basefinding.DrillTrail;
 import com.scrimmy.client.setting.GradientSetting;
 import com.scrimmy.client.trail.*;
@@ -120,7 +119,7 @@ final class DrillTrailNametags {
     }
     boolean visible(){for(Tag t:tags)if(t.projected)return true;return false;}
     void draw(GuiGraphics g,Minecraft mc,ScreenRectangle screen,int screenWidth,int screenHeight,PanelBlur blur) {
-        int placed=0,accent=ScrimmyClient.THEME.accent.get()|0xff000000;
+        int placed=0,accent=GlassStyle.accent()|0xff000000;
         for(Tag t:tags) {
             if(!t.projected||t.opacity<.01||placed>=MAX_TAGS)continue;
             float x=(t.screenX+1)*screenWidth/2f,y=(1-t.screenY)*screenHeight/2f+(float)((1-t.alpha)*6);

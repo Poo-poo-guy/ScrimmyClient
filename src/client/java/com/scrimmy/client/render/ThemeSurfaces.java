@@ -17,6 +17,7 @@ public final class ThemeSurfaces {
         SurfaceStyle style = SurfaceStyle.get(theme.style.get());
         double dt = AnimationClock.UI.delta() * theme.animationSpeed.get();
         GLASS.spring(style.glass(), dt, UiTokens.STATE_FREQUENCY, 1);
+        theme.colors.frame(dt, theme.animations.get());
     }
 
     public static float glass() { return Math.clamp(GLASS.value(), 0, 1); }

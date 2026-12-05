@@ -15,6 +15,7 @@
     "MinecraftMixin",
     "LevelRendererMixin",
     "EditBoxMixin",
+    "EditBoxSelectionAccessor",
     "MultiLineEditBoxMixin",
     "SignEditScreenMixin",
     "TextLineViewAccessor",

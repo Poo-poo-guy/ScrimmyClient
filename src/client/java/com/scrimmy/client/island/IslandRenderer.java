@@ -2,7 +2,6 @@ package com.scrimmy.client.island;
 
 import com.scrimmy.client.setting.GradientSetting;
 import com.scrimmy.client.theme.GlassStyle;
-import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.animation.Animation;
 import com.scrimmy.client.module.visual.Island;
 import com.scrimmy.client.notification.NotificationAudio;
@@ -100,7 +99,7 @@ public final class IslandRenderer {
         float idleHeight = peek ? 34+module.idleWidgets.count*17 : 30;
         float h = height.spring(idleHeight*(1-notice)+notificationHeight*notice, dt*module.speed.get(), 19, .8);
         float r = radius.spring(Math.min(h / 2, GlassStyle.radius(GlassStyle.LARGE)), dt*module.speed.get(), 19, .82);
-        int accent = ScrimmyClient.THEME.accent.get();
+        int accent = GlassStyle.accent();
         int tint = active ? tint(current.type, accent) : accent;
         boolean glass = module.style.get().equals("Glass");
         if (glass) blur.capture(mc);
@@ -132,7 +131,7 @@ public final class IslandRenderer {
     }
     private void content(GuiGraphics g, Content content, float w, float h, float opacity, float details, int offset) {
         if (opacity < .001) return;
-        int tint = tint(content.type, ScrimmyClient.THEME.accent.get());
+        int tint = tint(content.type, GlassStyle.accent());
         icon(g, content.icon, -w/2+17, 15, alpha(tint, opacity), offset);
         float fit = Math.min(1, Math.max(1,w-66)/Math.max(1, Math.max(content.title.width(), details > .001 ? content.detail.width() : 0)));
         g.pose().pushMatrix(); g.pose().translate(-w/2+32, 10); g.pose().scale(fit, fit);
@@ -150,10 +149,10 @@ public final class IslandRenderer {
         float natural=idleLayout.contentWidth(rotate,peek);
         float fit=Math.min(1,Math.max(1,w-2*IslandIdleLayout.PADDING)/Math.max(1,natural));
         g.pose().pushMatrix(); g.pose().translate(-natural*fit/2,0); g.pose().scale(fit,fit);
-        float lw=logoWidth(); int accent=ScrimmyClient.THEME.accent.get();
+        float lw=logoWidth(); int accent=GlassStyle.accent();
         if(lw>0) {
             if(module.logo.get().equals("Image") && logo.ready) logo.draw(g,0,6,18,alpha(module.logoTint.get() ? accent : 0xffffffff,opacity),viewport);
-            else brand.draw(g,0,10,alpha(GlassStyle.TEXT,opacity),viewport);
+            else brand.draw(g,0,10,alpha(accent,opacity),viewport);
         }
         float expansion=peek ? Math.clamp((h-30)/(4+widgets.count*17),0,1) : 0;
         int selected=idleLayout.selected();
@@ -193,7 +192,7 @@ public final class IslandRenderer {
         g.pose().pushMatrix(); g.pose().translate(x,y); shapes[slot].fill(g,w,h,r,color,viewport); g.pose().popMatrix();
     }
     private static int tint(IslandQueue.Type type,int accent) {
-        return GradientSetting.mix(accent, switch(type) { case INFO -> 0xff80bbef; case SUCCESS -> 0xff77d7a1; case WARNING -> 0xffe9c576; case DANGER -> 0xffed8790; case PROGRESS -> accent; }, .55f);
+        return GradientSetting.mix(accent, switch(type) { case INFO -> accent; case SUCCESS -> 0xff77d7a1; case WARNING -> 0xffe9c576; case DANGER -> 0xffed8790; case PROGRESS -> accent; }, .55f);
     }
     private static int alpha(int color,float opacity) { return (Math.clamp(Math.round((color>>>24)*opacity),0,255)<<24)|(color&0xffffff); }
 }
