@@ -52,7 +52,7 @@ abstract class GlassToastRenderer {
         float corner = move(radius, settings.radius(style, GlassStyle.radius(GlassStyle.MEDIUM)), dt, animated);
         float accentMix = move(tint, settings.accentTint.get() ? 1 : 0, dt, animated);
         float state = Math.clamp(toast.state.value(), 0, 1);
-        int accent = theme.accent.get();
+        int accent = GlassStyle.accent();
         int stateColor = GradientSetting.mix(GlassStyle.MUTED,
                 GradientSetting.mix(GlassStyle.TEXT, GlassStyle.readableText(accent), accentMix), state);
         boolean right = settings.position.get().endsWith("Right"), bottom = settings.position.get().startsWith("Bottom");

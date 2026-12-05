@@ -150,7 +150,7 @@ public final class ChunkFinderRenderer implements AutoCloseable {
             order[count++] = ((long)Float.floatToRawIntBits((float)dist) << 32) | i;
         }
         Arrays.sort(order, 0, count);
-        int accent = ScrimmyClient.THEME.accent.get() | 0xff000000;
+        int accent = GlassStyle.accent() | 0xff000000;
         for (int j = count - 1; j >= 0; j--) {
             Visual v = visuals[(int)order[j]];
             double distance = Float.intBitsToFloat((int)(order[j] >>> 32));
@@ -195,7 +195,7 @@ public final class ChunkFinderRenderer implements AutoCloseable {
         else blur.close();
         drawToast(g);
         if (labelCount == 0) return;
-        int placed = 0, accent = ScrimmyClient.THEME.accent.get() | 0xff000000;
+        int placed = 0, accent = GlassStyle.accent() | 0xff000000;
         // Primary is placed first, then nearer secondary labels. No marker is moved off its chunk.
         for (int pass = 0; pass < 2; pass++) for (int i = labelCount - 1; i >= 0; i--) {
             Visual v = projected[i];

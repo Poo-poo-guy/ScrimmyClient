@@ -5,6 +5,7 @@ import com.scrimmy.client.animation.*;
 import com.scrimmy.client.island.IslandLogo;
 import com.scrimmy.client.render.ClientFonts;
 import com.scrimmy.client.theme.GlassStyle;
+import com.scrimmy.client.theme.ThemeAccent;
 import com.scrimmy.client.theme.UiTokens;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
@@ -36,7 +37,7 @@ public final class ClickGui extends Screen {
     private static final int HEADER = UiTokens.HEADER, ROW = UiTokens.ROW, SETTING = UiTokens.SETTING, COLOR = UiTokens.COLOR;
     private static final String APPEARANCE = "ScrimmyClient+";
     private static final int TEXT = GlassStyle.TEXT, MUTED = GlassStyle.MUTED;
-    private static final int[] PRESETS = {0xff70d6db, 0xffb693ee, 0xfff494a5, 0xffffcf78};
+    private static final ThemeAccent.Preset[] COLOR_SWATCHES = ThemeAccent.Preset.values();
     private final Theme theme;
     private final ModuleManager modules;
     private final ConfigStore config;
@@ -78,7 +79,6 @@ public final class ClickGui extends Screen {
     private GuiTransform transform;
     private int drawnAccent;
     private final Animation guiKeyHover = new Animation(), resetHover = new Animation();
-    private final AnimatedColor accentMotion;
     private String tooltip;
     private float tooltipTime;
     private String lastTooltip, hoveredTooltip;
@@ -92,8 +92,7 @@ public final class ClickGui extends Screen {
         motionFrequency = (float)style.frequency(); motionDamping = (float)style.damping();
         motionSlide = style.slide(); motionStagger = style.stagger();
         transform = new GuiTransform(scale, minecraft.getWindow().getGuiScale());
-        drawnAccent = theme.accent.get();
-        accentMotion = new AnimatedColor(drawnAccent);
+        drawnAccent = theme.colors.displayed();
         for (Category category : Category.values()) panels.add(new Panel(category));
         modules.all().forEach(m -> {
             visuals.put(m, new Visual());
@@ -153,7 +152,7 @@ public final class ClickGui extends Screen {
         originX = width * (1 - zoom) / 2; originY = height * (1 - zoom) / 2;
         if (transform.scale() != renderedScale || transform.minecraftScale() != minecraft.getWindow().getGuiScale())
             transform.update(renderedScale, minecraft.getWindow().getGuiScale());
-        drawnAccent = accentMotion.update(theme.accent.get(), seconds, UiTokens.STATE_FREQUENCY, 1);
+        drawnAccent = theme.colors.displayed();
         if (closing && open < .001f && panelsClosed()) { minecraft.setScreen(null); return; }
         float mx = localX(minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()));
         float my = localY(minecraft.mouseHandler.getScaledYPos(minecraft.getWindow()));
@@ -354,7 +353,7 @@ public final class ClickGui extends Screen {
         ControlVisual visual = controls.get(setting);
         float hover = rowState(visual.hover, hovered(g, mx, my, x, y, w, SETTING));
         if (hovered) tooltip = setting.tooltip();
-        boolean button = setting instanceof GroupSetting || setting instanceof ActionSetting;
+        boolean button = setting == theme.accent || setting instanceof GroupSetting || setting instanceof ActionSetting;
         rounded(g, x, y + (button ? 3 : 1), w, Math.min(h, SETTING) - (button ? 6 : 2), inset(9), GlassStyle.row(hover));
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks) {
             var rows = ranks.module.visible();
@@ -367,6 +366,9 @@ public final class ClickGui extends Screen {
                 drawClipped(g, row.x() + ", " + row.z() + "  " + Math.round(row.score()) + "/100", x + 6, ry + 3, w - 12, TEXT);
                 drawClipped(g, "Send to DrillTrail", x + 6, ry + 17, w - 12, MUTED);
             }
+        } else if (setting == theme.accent) {
+            drawClipped(g, "Accent color", x + 6, y + 12, w - 33, TEXT);
+            rounded(g, x + w - 23, y + 9, 16, 16, GlassStyle.radius(GlassStyle.SMALL), theme.accent.get() | 0xff000000);
         } else if (setting instanceof GroupSetting group) {
             drawClipped(g, group.label(), x + 6, y + 12, w - 24, blend(TEXT, drawnAccent, visual.group.value()));
             draw(g, group.get() ? "-" : "+", x + w - 15, y + 12, MUTED);
@@ -506,8 +508,8 @@ public final class ClickGui extends Screen {
             slider(g, x + 17, y + 32 + channel * 18, w - 23, channel < 3 ? hsb[channel] : (color >>> 24) / 255.0, setting, channel);
         }
         int swatchWidth = Math.max(5, (w - 18) / 4);
-        for (int i = 0; i < PRESETS.length; i++)
-            rounded(g, x + 5 + i * (swatchWidth + 2), y + 102, swatchWidth, 12, GlassStyle.radius(GlassStyle.SMALL), PRESETS[i]);
+        for (int i = 0; i < COLOR_SWATCHES.length; i++)
+            rounded(g, x + 5 + i * (swatchWidth + 2), y + 102, swatchWidth, 12, GlassStyle.radius(GlassStyle.SMALL), COLOR_SWATCHES[i].color);
     }
 
     private void slider(GuiGraphics g, int x, int y, int w, double fraction, Setting<?> key) {
@@ -599,7 +601,9 @@ public final class ClickGui extends Screen {
 
     private void settingClick(Panel p, Setting<?> setting, int x, int y, int w, float mx, float my, int button) {
         if (button != 0) return;
-        if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks) {
+        if (setting == theme.accent) {
+            minecraft.setScreen(new ThemeColorScreen(this, theme, config, sidebar != null));
+        } else if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks) {
             int row = (int)(my - y - 22) / 34;
             var rows = ranks.module.visible();
             if (my >= y + 22 && row >= 0 && row < Math.min(5, rows.size())) ranks.module.sendToDrillTrail(rows.get(row));
@@ -658,7 +662,7 @@ public final class ClickGui extends Screen {
         if (localY >= 102 && localY < 114) {
             int swatchWidth = Math.max(5, (w - 18) / 4);
             int index = (int)(mx - x - 5) / (swatchWidth + 2);
-            if (mx >= x + 5 && index >= 0 && index < PRESETS.length) setColor(setting, PRESETS[index]);
+            if (mx >= x + 5 && index >= 0 && index < COLOR_SWATCHES.length) setColor(setting, COLOR_SWATCHES[index].color);
         } else if (localY >= 25 && localY < 98) {
             activeSetting = setting; activePanel = p; gradientPosition = false;
             activeTrack = track(x + 17, w - 23);
@@ -796,7 +800,7 @@ public final class ClickGui extends Screen {
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks)
             height = 22 + Math.max(1, Math.min(5, ranks.module.visible().size())) * 34;
         float expansion = clamp(controls.get(setting).expansion.value(), 0, 1);
-        if (setting instanceof ColorSetting) height = COLOR;
+        if (setting instanceof ColorSetting && setting != theme.accent) height = COLOR;
         else if (setting instanceof BlockListSetting blocks) height += Math.round((26 + blocks.get().size() * 20 + (blocks.get().isEmpty() ? 0 : COLOR)) * expansion);
         else if (setting instanceof GradientSetting) height = 60 + Math.round((34 + COLOR) * expansion);
         else if (setting instanceof ModeSetting mode) height += Math.round(mode.options().size() * 20 * expansion);
@@ -1115,9 +1119,7 @@ public final class ClickGui extends Screen {
 
             useWindowFrame(open);
             snapLabels = open == 1;
-            int accent = theme.accent.get();
-            if (drawnAccent != accent)
-                drawnAccent = accentMotion.update(accent, instant ? 1 : seconds, SidebarMotion.Spring.HOVER.frequency, 1);
+            drawnAccent = theme.colors.displayed();
             pointerDown = GlassStyle.pointerDown();
             float mx = localX(minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()));
             float my = localY(minecraft.mouseHandler.getScaledYPos(minecraft.getWindow()));

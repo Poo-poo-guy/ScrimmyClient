@@ -71,7 +71,9 @@ public final class GlassStyle {
         return row(rowState(motion, hovered, pressed));
     }
 
-    public static int selected(int fill) { return selected(fill, ScrimmyClient.THEME.accent.get()); }
+    public static int accent() { return ScrimmyClient.THEME.colors.displayed(); }
+
+    public static int selected(int fill) { return selected(fill, accent()); }
 
     public static int selected(int fill, int accent) {
         return ((fill >>> 24) + SELECTION_OPACITY) << 24 | (accent & 0xffffff);
@@ -83,14 +85,7 @@ public final class GlassStyle {
 
     /** Preserve a custom accent's hue while lifting dark text against the glass. */
     public static int readableText(int color) {
-        int red = color >>> 16 & 255, green = color >>> 8 & 255, blue = color & 255;
-        int luma = (54 * red + 183 * green + 19 * blue) >> 8;
-        if (luma >= MIN_TEXT_LUMA) return color;
-        float lift = (MIN_TEXT_LUMA - luma) / (float) (255 - luma);
-        red += Math.round((255 - red) * lift);
-        green += Math.round((255 - green) * lift);
-        blue += Math.round((255 - blue) * lift);
-        return color & 0xff000000 | red << 16 | green << 8 | blue;
+        return ThemeAccent.readable(color);
     }
 
     public static int alpha(int color, float opacity) {

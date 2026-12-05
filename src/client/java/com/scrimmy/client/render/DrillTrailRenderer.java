@@ -171,7 +171,7 @@ public final class DrillTrailRenderer implements AutoCloseable {
         var camera = context.worldState().cameraRenderState;
         double cx = camera.pos.x, cy = camera.pos.y, cz = camera.pos.z, range = module.range.get(), seconds = now / 1e9;
         nametags.project(culling,cx,cy,cz,range,response);
-        int accent = ScrimmyClient.THEME.accent.get() | 0xff000000;
+        int accent = GlassStyle.accent() | 0xff000000;
         for (Segment v : segments) {
             v.alpha += ((v.wanted && module.enabled() ? 1 : 0) - v.alpha) * response;
             v.visited += ((v.targetVisited && module.dimVisited.get() ? 1 : 0) - v.visited) * response;

@@ -114,7 +114,7 @@ public final class BasefindingLogScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float delta) {
         alpha += (1 - alpha) * (float)(1 - Math.exp(-AnimationClock.UI.delta() * 12 * ScrimmyClient.THEME.animationSpeed.get()));
-        int x = left(), w = panelWidth(), accent = ScrimmyClient.THEME.accent.get();
+        int x = left(), w = panelWidth(), accent = GlassStyle.accent();
         rowMotion.frame(mx, my);
         RoundedRenderer.surface(g, x, 16, w, height - 32, GlassStyle.radius(GlassStyle.LARGE), alpha, blur.texture());
         text(g, "ChunkFinder log", x + 12, 27, GlassStyle.TEXT);

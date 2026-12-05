@@ -65,6 +65,9 @@ public final class ConfigStore {
             JsonObject moduleJson = object(profile, "modules");
             JsonObject themeJson = ModuleSettings.appearance(object(profile, "theme"), moduleJson);
             for (Setting<?> setting : theme.settings()) readSetting(themeJson, setting);
+            var accentChoice = theme.colors.choice();
+            readSetting(themeJson, accentChoice);
+            theme.colors.restore(themeJson.has(accentChoice.key()));
             for (Module module : modules.all()) {
                 module.beginRestore();
                 JsonObject entry = ModuleSettings.entry(moduleJson, module.name());
@@ -138,6 +141,7 @@ public final class ConfigStore {
         profile.add("panels", layout);
         JsonObject themeJson = new JsonObject();
         for (Setting<?> setting : theme.settings()) writeSetting(themeJson, setting);
+        writeSetting(themeJson, theme.colors.choice());
         profile.add("theme", themeJson);
         JsonObject moduleJson = new JsonObject();
         for (Module module : modules.all()) {
