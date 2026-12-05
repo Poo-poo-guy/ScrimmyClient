@@ -773,11 +773,11 @@ public final class ClickGui extends Screen {
             if (event.key() != GLFW.GLFW_KEY_ESCAPE) config.guiKey(event.key());
             bindingGui = false; return true;
         }
+        if (sidebar != null && !closing && sidebar.keyPressed(event)) return true;
         if (!closing && event.key() == config.hudEditorKey() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
             openHudEditor();
             return true;
         }
-        if (sidebar != null && !closing && sidebar.keyPressed(event)) return true;
         if (event.key() == config.guiKey() && event.key() != GLFW.GLFW_KEY_ESCAPE) {
             if (closing) closing = false; else onClose();
             return true;
