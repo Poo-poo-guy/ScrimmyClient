@@ -24,6 +24,10 @@ public final class ThemeSurfaces {
     static int tint() { return GlassStyle.tint(ScrimmyClient.THEME.glassTint.get()); }
 
     static int blurWeight(double opacity) {
-        return Math.round(255 * (1 - GlassStyle.tintOpacity(opacity)) * glass());
+        return blurWeight(opacity, 1);
+    }
+
+    static int blurWeight(double opacity, float mix) {
+        return Math.round(255 * (1 - GlassStyle.tintOpacity(opacity)) * glass() * mix);
     }
 }

@@ -127,12 +127,17 @@ public final class ClickGui extends Screen {
         super.resize(width, height);
     }
     @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float tickDelta) {
+        if (sidebar != null) return;
         blur.capture(minecraft);
         g.fill(0, 0, width, height, fade(GlassStyle.SCRIM));
     }
 
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float tickDelta) {
         dt = (float)AnimationClock.UI.delta();
+        if (sidebar != null) {
+            sidebar.render(g);
+            return;
+        }
         style = AnimationStyle.get(theme.animation.get());
         float mix = response(18);
         motionFrequency += ((float)style.frequency() - motionFrequency) * mix;
@@ -141,12 +146,7 @@ public final class ClickGui extends Screen {
         motionStagger += (style.stagger() - motionStagger) * mix;
         double seconds = dt * theme.animationSpeed.get();
         open = theme.animations.get() ? opening.tween(closing ? 0 : 1, seconds,
-            style.duration(), style.easing(), closing && sidebar == null ? motionStagger * panels.size() : 0) : closing ? 0 : 1;
-        if (sidebar != null) {
-            if (closing && open < .001f) minecraft.setScreen(null);
-            else sidebar.render(g, seconds);
-            return;
-        }
+            style.duration(), style.easing(), closing ? motionStagger * panels.size() : 0) : closing ? 0 : 1;
         scale = motion(scaleMotion, theme.guiScale.get());
         float zoom = motion(zoomMotion, 1 - style.zoom() * (1 - clamp(open, 0, 1)));
         float renderedScale = scale * zoom;
@@ -484,6 +484,7 @@ public final class ClickGui extends Screen {
     private int inset(int padding) { return GlassStyle.insetRadius(panelRadius(), padding); }
 
     private float rowState(Animation motion, boolean hovered) {
+        if (sidebar != null) return sidebar.spring(motion, hovered ? (pointerDown ? -1 : 1) : 0, SidebarMotion.Spring.HOVER);
         return GlassStyle.rowState(motion, hovered, pointerDown);
     }
 
@@ -818,6 +819,7 @@ public final class ClickGui extends Screen {
         return theme.animations.get() ? 1 - (float)Math.exp(-rate * theme.animationSpeed.get() * dt) : 1;
     }
     private float motion(Animation animation, double target) {
+        if (sidebar != null) return sidebar.spring(animation, target, SidebarMotion.Spring.SETTING);
         if (!theme.animations.get()) { animation.snap(target); return animation.value(); }
         return animation.spring(target, dt * theme.animationSpeed.get(), motionFrequency, motionDamping);
     }
@@ -835,7 +837,7 @@ public final class ClickGui extends Screen {
     private GuiTransform.Track track(float x, float width) { return new GuiTransform.Track(x * transform.scale() + originX, width * transform.scale()); }
     private static float eased(float x) { return x * x * (3 - 2 * x); }
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
-    private static boolean inside(float x, float y, int left, int top, int width, int height) {
+    private static boolean inside(float x, float y, float left, float top, int width, int height) {
         return x >= left && y >= top && x < left + width && y < top + height;
     }
     private static int blend(int a, int b, float f) {
@@ -878,14 +880,16 @@ public final class ClickGui extends Screen {
     }
     private void renderTooltip(GuiGraphics g, float mx, float my, int screenWidth, int screenHeight) {
         boolean sameHover = tooltip != null && tooltip.equals(hoveredTooltip);
-        if (sameHover) tooltipTime += dt * theme.animationSpeed.get();
+        if (sameHover) tooltipTime += sidebar == null ? dt * theme.animationSpeed.get() : (float) sidebar.seconds;
         else { hoveredTooltip = tooltip; tooltipTime = 0; }
         boolean same = tooltip != null && tooltip.equals(lastTooltip);
-        float opacity = motion(tooltipFade, same && tooltipTime >= UiTokens.TOOLTIP_DELAY ? 1 : 0);
+        boolean immediate = sidebar != null && sidebar.instant;
+        float opacity = motion(tooltipFade, same && (immediate || tooltipTime >= UiTokens.TOOLTIP_DELAY) ? 1 : 0);
         if (!same && opacity < .01f && tooltip != null) {
             lastTooltip = tooltip;
             tooltipLines = ClientFonts.wrap(tooltip, Math.max(1, Math.min(304, screenWidth - 26)));
             tooltipFontRevision = ClientFonts.revision();
+            if (immediate) opacity = motion(tooltipFade, 1);
         }
         if (lastTooltip != null && tooltipFontRevision != ClientFonts.revision()) {
             tooltipLines = ClientFonts.wrap(lastTooltip, Math.max(1, Math.min(304, screenWidth - 26)));
@@ -914,7 +918,7 @@ public final class ClickGui extends Screen {
     }
 
     private final class Sidebar {
-        private static final int CATEGORY_TOP = 43, CATEGORY_STEP = 22;
+        private static final int CATEGORY_TOP = 43, CATEGORY_STEP = 22, CATEGORY_HEIGHT = 20;
         private static final int GEAR_X = 6, GEAR_Y = 37, GEAR_WIDTH = 24, GEAR_HEIGHT = 21;
         private static final int TOGGLE_RIGHT = 35, TOGGLE_Y = 42;
         private static final int MAX_QUERY = 64;
@@ -925,17 +929,29 @@ public final class ClickGui extends Screen {
         private final SidebarLabel[] categorySizes = new SidebarLabel[categories.length];
         private final String[] categoryCounts = new String[categories.length];
         private final Card[] cards = new Card[modules.all().size() + 1], visible = new Card[cards.length];
-        private final Animation scrollMotion = new Animation(), transition = new Animation(1);
+        private final Card[] exitingSettings = new Card[cards.length];
+        private final Animation window = new Animation(), scrollMotion = new Animation(), scrollbar = new Animation();
+        private final Animation indicatorY = new Animation(CATEGORY_TOP), indicatorHeight = new Animation(CATEGORY_HEIGHT);
+        private final Animation indicatorAlpha = new Animation(1), searchFocus = new Animation(), searchHover = new Animation();
+        private final Animation backHover = new Animation();
+        private final Animation emptyAlpha = new Animation(), header = new Animation(1);
+        private final WindowFrame[] windowFrames = new WindowFrame[SidebarMotion.WINDOW_SCALE_STEPS + 1];
         private final IslandLogo logo = new IslandLogo();
         private final SidebarLabel brand = new SidebarLabel(true), player = new SidebarLabel(true),
-                active = new SidebarLabel(false), title = new SidebarLabel(true), counts = new SidebarLabel(false),
-                search = new SidebarLabel(false), back = new SidebarLabel(true), empty = new SidebarLabel(false);
+                active = new SidebarLabel(false), search = new SidebarLabel(false), back = new SidebarLabel(true), empty = new SidebarLabel(false);
+        private SidebarLabel title = new SidebarLabel(true), counts = new SidebarLabel(false);
+        private SidebarLabel previousTitle = new SidebarLabel(true), previousCounts = new SidebarLabel(false);
         private Category selected = categories[0];
         private Card settings;
         private SidebarLayout layout;
         private ScreenRectangle viewport, contentClip;
         private float preferredScale, scrollTarget, scroll, maxScroll, savedGridScroll;
-        private int visibleCount, settingsHeight;
+        private int visibleCount, exitingSettingsCount;
+        private boolean firstFrame = true, instant, gridMoving, previousHadCounts, snapLabels;
+        private double seconds, scrollbarHold;
+        private float previousHeadingOpacity;
+        private int frameGuiScale;
+        private float pixelScaleX, pixelScaleY;
         private int headingCount = -1, headingEnabled = -1, activeCount = -1;
         private String countsText = "", activeText = "";
         private String query = "";
@@ -961,26 +977,26 @@ public final class ClickGui extends Screen {
         void prepare() {
             float preference = theme.guiScale.get().floatValue();
             boolean resized = viewport == null || viewport.width() != width || viewport.height() != height;
-            if (resized || preference != preferredScale) {
+            var clientWindow = minecraft.getWindow();
+            int guiScale = clientWindow.getGuiScale();
+            float px = Math.max(1, clientWindow.getWidth()) / (float) Math.max(1, width);
+            float py = Math.max(1, clientWindow.getHeight()) / (float) Math.max(1, height);
+            if (resized || preference != preferredScale || frameGuiScale != guiScale || pixelScaleX != px || pixelScaleY != py) {
                 preferredScale = preference;
+                frameGuiScale = guiScale;
+                pixelScaleX = px;
+                pixelScaleY = py;
                 viewport = new ScreenRectangle(0, 0, width, height);
                 layout = SidebarLayout.fit(width, height, preference);
-                int left = (int) Math.ceil(layout.x() + SidebarLayout.CONTENT_X * layout.scale());
-                int top = (int) Math.ceil(layout.y() + SidebarLayout.CONTENT_TOP * layout.scale());
-                int right = (int) Math.floor(layout.x() + layout.contentRight() * layout.scale());
-                int bottom = (int) Math.floor(layout.y() + layout.contentBottom() * layout.scale());
-                contentClip = new ScreenRectangle(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
-                originX = layout.x();
-                originY = layout.y();
+                prepareWindowFrames();
+                useWindowFrame(window.value());
+                placeGrid(scroll, scroll, false);
             }
             int revision = ClientFonts.revision();
             if (fontRevision != revision) {
                 fontRevision = revision;
                 logo.prepare();
             }
-            int minecraftScale = minecraft.getWindow().getGuiScale();
-            if (transform.scale() != layout.scale() || transform.minecraftScale() != minecraftScale)
-                transform.update(layout.scale(), minecraftScale);
             int brandX = logo.ready ? 44 : 14;
             brand.set("Scrimmy Client", SidebarLayout.RAIL - brandX - 5);
             player.set(minecraft.getUser().getName(), SidebarLayout.RAIL - 26);
@@ -1029,8 +1045,7 @@ public final class ClickGui extends Screen {
                 activeCount = totalEnabled;
                 activeText = totalEnabled + " active";
             }
-            String heading = settings != null ? settings.name : query.isBlank() ? selected.title() : "Search results";
-            title.set(heading, layout.contentWidth() - (settings == null ? 0 : 65));
+            title.set(heading(settings), layout.contentWidth() - (settings == null ? 0 : 65));
             counts.set(countsText, layout.contentWidth());
             active.set(activeText, SidebarLayout.RAIL - 26);
         }
@@ -1044,29 +1059,91 @@ public final class ClickGui extends Screen {
             }
         }
 
-        void render(GuiGraphics g, double seconds) {
+        // Clip rectangles are immutable. Reuse a finely sampled set for the opening zoom.
+        private void prepareWindowFrames() {
+            for (int i = 0; i < windowFrames.length; i++) {
+                float progress = (float) i / SidebarMotion.WINDOW_SCALE_STEPS;
+                float zoom = SidebarMotion.WINDOW_START_SCALE + (1 - SidebarMotion.WINDOW_START_SCALE) * progress;
+                float scale = layout.scale() * zoom;
+                float x = (width - layout.width() * scale) / 2;
+                float y = (height - layout.height() * scale) / 2;
+                if (i == SidebarMotion.WINDOW_SCALE_STEPS) {
+                    x = Math.round(x * pixelScaleX) / pixelScaleX;
+                    y = Math.round(y * pixelScaleY) / pixelScaleY;
+                }
+                int left = (int) Math.ceil(x + SidebarLayout.CONTENT_X * scale);
+                int top = (int) Math.ceil(y + SidebarLayout.CONTENT_TOP * scale);
+                int right = (int) Math.floor(x + layout.contentRight() * scale);
+                int bottom = (int) Math.floor(y + layout.contentBottom() * scale);
+                windowFrames[i] = new WindowFrame(x, y, scale,
+                        new ScreenRectangle(left, top, Math.max(0, right - left), Math.max(0, bottom - top)));
+            }
+        }
+
+        private void useWindowFrame(float progress) {
+            WindowFrame frame = windowFrames[Math.round(SidebarMotion.unit(progress) * SidebarMotion.WINDOW_SCALE_STEPS)];
+            originX = frame.x();
+            originY = frame.y();
+            contentClip = frame.clip();
+            if (transform.scale() != frame.scale() || transform.minecraftScale() != frameGuiScale)
+                transform.update(frame.scale(), frameGuiScale);
+        }
+
+        private record WindowFrame(float x, float y, float scale, ScreenRectangle clip) {}
+
+        private boolean animationsOff() {
+            return !theme.animations.get() || theme.guiAnimations.get().equals("Off");
+        }
+
+        private float spring(Animation value, double target, SidebarMotion.Spring tuning) {
+            return SidebarMotion.spring(value, target, seconds, instant, tuning);
+        }
+
+        private float ease(Animation value, float target, double duration, double delay) {
+            return SidebarMotion.ease(value, target, seconds, instant, duration, delay);
+        }
+
+        void render(GuiGraphics g) {
             if (layout == null) return;
-            drawnAccent = accentMotion.update(theme.accent.get(), seconds, UiTokens.STATE_FREQUENCY, 1);
+            instant = animationsOff();
+            double rate = theme.guiAnimations.get().equals("Fast") ? SidebarMotion.FAST_MULTIPLIER : 1;
+            seconds = firstFrame ? 0 : dt * theme.animationSpeed.get() * rate;
+            firstFrame = false;
+            open = ease(window, closing ? 0 : 1, closing ? SidebarMotion.WINDOW_CLOSE : SidebarMotion.WINDOW_OPEN, 0);
+            if (closing && open == 0) { minecraft.setScreen(null); return; }
+            if (open <= SidebarMotion.EPSILON) return;
+
+            useWindowFrame(open);
+            snapLabels = open == 1;
+            int accent = theme.accent.get();
+            if (drawnAccent != accent)
+                drawnAccent = accentMotion.update(accent, instant ? 1 : seconds, SidebarMotion.Spring.HOVER.frequency, 1);
             pointerDown = GlassStyle.pointerDown();
             float mx = localX(minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()));
             float my = localY(minecraft.mouseHandler.getScaledYPos(minecraft.getWindow()));
             tooltip = null;
-            float reveal = theme.animations.get() ? transition.spring(1, seconds, UiTokens.STATE_FREQUENCY, 1) : 1;
             maxScroll = Math.max(0, (settings == null ? layout.gridHeight(visibleCount) : updateSettings()) - layout.contentHeight());
             scrollTarget = clamp(scrollTarget, 0, maxScroll);
-            if (!theme.animations.get()) scrollMotion.snap(scrollTarget);
-            scroll = clamp(scrollMotion.spring(scrollTarget, seconds, UiTokens.SCROLL_FREQUENCY, 1), 0, maxScroll);
+            scroll = clamp(spring(scrollMotion, scrollTarget, SidebarMotion.Spring.SCROLL), 0, maxScroll);
+            advanceGrid();
 
-            g.pose().pushMatrix().translate(originX, originY).scale(layout.scale(), layout.scale());
+            blur.capture(minecraft);
+            rounded(g, 0, 0, width, height, 0, GlassStyle.SCRIM);
+            g.pose().pushMatrix().translate(originX, originY).scale(transform.scale(), transform.scale());
             g.nextStratum();
-            RoundedRenderer.surface(g, 0, 0, layout.width(), layout.height(), panelRadius(), clamp(open, 0, 1), blur.texture());
+            RoundedRenderer.surface(g, 0, 0, layout.width(), layout.height(), panelRadius(), open, blur.texture(), eased(open));
             g.nextStratum();
             renderChrome(g, mx, my);
             g.nextStratum();
-            drawOpacity = clamp(reveal, 0, 1);
-            if (settings == null) renderCards(g, mx, my);
-            else renderSettings(g, mx, my);
-            drawOpacity = 1;
+            renderExitingSettings(g);
+            renderCards(g, mx, my);
+            if (settings != null) {
+                g.nextStratum();
+                float amount = ease(settings.settingsAlpha, 1, SidebarMotion.SETTINGS_IN, 0);
+                settings.renderedSlide = SidebarMotion.SETTINGS_SLIDE * (1 - amount);
+                renderSettings(g, settings, scroll, settings.renderedSlide, amount, mx, my);
+            }
+            renderScrollbar(g);
             renderTooltip(g, mx, my, layout.width(), layout.height());
             g.pose().popMatrix();
         }
@@ -1075,13 +1152,30 @@ public final class ClickGui extends Screen {
             int radius = GlassStyle.radius(GlassStyle.SMALL);
             for (int i = 0; i < categories.length; i++) {
                 int y = CATEGORY_TOP + i * CATEGORY_STEP;
-                boolean current = selected == categories[i] && query.isBlank();
-                int fill = GlassStyle.row(rowState(categoryHover[i], inside(mx, my, 9, y, SidebarLayout.RAIL - 17, 20)));
-                rounded(g, 9, y, SidebarLayout.RAIL - 17, 20, radius, current ? GlassStyle.selected(fill, drawnAccent) : fill);
-                if (current) rounded(g, 9, y + 5, 2, 10, radius, drawnAccent);
-                categoryIcons[i].draw(g, 16, y + 6, current ? drawnAccent : MUTED, viewport);
-                categoryNames[i].draw(g, 30, y + 6, TEXT, viewport);
-                categorySizes[i].draw(g, SidebarLayout.RAIL - 24, y + 6, MUTED, viewport);
+                float hover = rowState(categoryHover[i], inside(mx, my, 9, y, SidebarLayout.RAIL - 17, CATEGORY_HEIGHT));
+                rounded(g, 9, y, SidebarLayout.RAIL - 17, CATEGORY_HEIGHT, radius, GlassStyle.row(hover));
+            }
+            float targetY = CATEGORY_TOP + selected.ordinal() * CATEGORY_STEP;
+            float y = spring(indicatorY, targetY, SidebarMotion.Spring.INDICATOR);
+            float alpha = SidebarMotion.unit(spring(indicatorAlpha, query.isBlank() ? 1 : 0, SidebarMotion.Spring.INDICATOR));
+            float height = spring(indicatorHeight, query.isBlank() ? CATEGORY_HEIGHT : 0, SidebarMotion.Spring.INDICATOR);
+            height = Math.max(0, height - Math.min(3, Math.abs(targetY - y) * .12f));
+            if (alpha > SidebarMotion.EPSILON && height > SidebarMotion.EPSILON) {
+                if (open == 1 && y == targetY) y = snapY(y);
+                g.pose().pushMatrix().translate(0, y + (CATEGORY_HEIGHT - height) / 2).scale(1, height / CATEGORY_HEIGHT);
+                drawOpacity = alpha;
+                rounded(g, 9, 0, SidebarLayout.RAIL - 17, CATEGORY_HEIGHT, radius, GlassStyle.selected(0, drawnAccent));
+                rounded(g, 9, 5, 2, 10, radius, drawnAccent);
+                drawOpacity = 1;
+                g.pose().popMatrix();
+            }
+            for (int i = 0; i < categories.length; i++) {
+                int row = CATEGORY_TOP + i * CATEGORY_STEP;
+                float highlight = alpha * clamp(1 - Math.abs(y - row) / CATEGORY_STEP, 0, 1);
+                float hover = categoryHover[i].value();
+                categoryIcons[i].draw(g, 16, row + 6, blend(MUTED, drawnAccent, highlight), viewport);
+                categoryNames[i].draw(g, 30, row + 6, blend(TEXT, MUTED, .22f * Math.max(0, -hover)), viewport);
+                categorySizes[i].draw(g, SidebarLayout.RAIL - 24, row + 6, blend(MUTED, TEXT, .5f * Math.max(0, hover)), viewport);
             }
             if (logo.ready) logo.draw(g, 13, 12, Math.min(20, 25 / logo.aspect), fade(TEXT), viewport);
             brand.draw(g, logo.ready ? 44 : 14, 17, TEXT, viewport);
@@ -1090,56 +1184,211 @@ public final class ClickGui extends Screen {
             player.draw(g, 15, profileY + 5, TEXT, viewport);
             active.draw(g, 15, profileY + 18, MUTED, viewport);
 
+            renderHeading(g, mx, my, radius);
+            int x = SidebarLayout.CONTENT_X, sy = layout.searchY();
+            float focus = SidebarMotion.unit(spring(searchFocus, searchFocused ? 1 : 0, SidebarMotion.Spring.HOVER));
+            int searchFill = GlassStyle.row(rowState(searchHover, inside(mx, my, x, sy, layout.contentWidth(), 24)));
+            rounded(g, x, sy, layout.contentWidth(), 24, radius,
+                    blend(searchFill, GlassStyle.selected(searchFill, drawnAccent), focus));
+            RoundedRenderer.outline(g, x, sy, layout.contentWidth(), 24, radius,
+                    fade(GlassStyle.alpha(drawnAccent, focus * .42f)));
+            if (focus > SidebarMotion.EPSILON && (searchFocused || !query.isEmpty())) {
+                int textWidth = search.drawnWidth();
+                drawOpacity = focus;
+                if (selectQuery) rounded(g, x + 7, sy + 5, textWidth + 2, 14, radius,
+                        GlassStyle.selected(GlassStyle.ROW_HOVER, drawnAccent));
+                else rounded(g, x + 8 + textWidth, sy + 6, 1, 12, radius, drawnAccent);
+                drawOpacity = 1;
+            }
+            search.draw(g, x + 8, sy + 8, blend(MUTED, TEXT, query.isEmpty() ? focus : 1), viewport);
+        }
+
+        private void renderHeading(GuiGraphics g, float mx, float my, int radius) {
             int x = SidebarLayout.CONTENT_X;
+            float progress = ease(header, 1, SidebarMotion.HEADER_DURATION, 0);
+            boolean previousSnap = snapLabels;
+            snapLabels &= progress == 1;
+            if (progress < 1 && previousTitle.label != null && previousTitle.revision == fontRevision) {
+                drawOpacity = previousHeadingOpacity * (1 - progress);
+                g.pose().pushMatrix().translate(0, -SidebarMotion.HEADER_SLIDE * progress);
+                previousTitle.draw(g, x, 16, TEXT, viewport);
+                if (previousHadCounts) previousCounts.draw(g, x, 31, MUTED, viewport);
+                g.pose().popMatrix();
+            }
+            drawOpacity = progress;
+            g.pose().pushMatrix().translate(0, SidebarMotion.HEADER_SLIDE * (1 - progress));
             title.draw(g, x, 16, TEXT, viewport);
             if (settings == null) counts.draw(g, x, 31, MUTED, viewport);
-            else {
-                rounded(g, layout.contentRight() - 54, 11, 54, 23, radius, GlassStyle.ROW);
-                back.draw(g, layout.contentRight() - 45, 18, TEXT, viewport);
+            g.pose().popMatrix();
+            float backOpacity = settings == null ? (previousHadCounts ? 0 : 1 - progress) : progress;
+            if (backOpacity > SidebarMotion.EPSILON) {
+                drawOpacity = backOpacity;
+                int bx = layout.contentRight() - 54;
+                float hover = rowState(backHover, settings != null && inside(mx, my, bx, 11, 54, 23));
+                rounded(g, bx, 11, 54, 23, radius, GlassStyle.row(hover));
+                back.draw(g, bx + 9, 18, blend(TEXT, drawnAccent, .35f * Math.max(0, hover)), viewport);
             }
-            int fill = searchFocused ? GlassStyle.selected(GlassStyle.ROW, drawnAccent) : GlassStyle.ROW;
-            rounded(g, x, layout.searchY(), layout.contentWidth(), 24, radius, fill);
-            if (searchFocused) {
-                int textWidth = search.drawnWidth();
-                if (selectQuery) rounded(g, x + 7, layout.searchY() + 5, textWidth + 2, 14, radius,
-                        GlassStyle.selected(GlassStyle.ROW_HOVER, drawnAccent));
-                else rounded(g, x + 8 + textWidth, layout.searchY() + 6, 1, 12, radius, drawnAccent);
+            drawOpacity = 1;
+            snapLabels = previousSnap;
+        }
+
+        private float snapY(float y) {
+            return snapCoordinate(y, originY, transform.scale(), pixelScaleY);
+        }
+
+        private float snapCoordinate(float value, float origin, float scale, float pixelScale) {
+            float physical = (origin + value * scale) * pixelScale;
+            return value + (Math.round(physical) - physical) / (scale * pixelScale);
+        }
+
+        /** Rebase surviving cards into the new scroll space and let removed cards finish in place. */
+        private void placeGrid(float oldScroll, float nextScroll, boolean animate) {
+            for (Card card : cards) card.nextSlot = -1;
+            if (settings == null) for (int i = 0; i < visibleCount; i++) visible[i].nextSlot = i;
+            int first = Math.max(0, (int) (nextScroll / SidebarLayout.CARD_STEP) * 2);
+            for (Card card : cards) {
+                int next = card.nextSlot;
+                if (next >= 0) {
+                    float previousX = card.targetX, previousY = card.targetY;
+                    card.targetX = layout.cardX(next);
+                    card.targetY = layout.cardY(next);
+                    if (!animate) {
+                        card.entering = false;
+                        card.x.snap(card.targetX);
+                        card.y.snap(card.targetY);
+                        card.alpha.snap(1);
+                    } else if (card.slot < 0 && card.alpha.value() == 0) {
+                        card.entering = true;
+                        card.x.snap(card.targetX);
+                        card.y.snap(card.targetY + SidebarMotion.CARD_ENTER_SLIDE);
+                        card.delay = Math.min(SidebarMotion.MAX_STAGGER, SidebarMotion.CARD_STAGGER * Math.max(0, next - first));
+                    } else {
+                        float scrollShift = nextScroll - (card.slot < 0 ? 0 : oldScroll);
+                        if (scrollShift != 0) card.y.snap(card.y.value() + scrollShift);
+                        if (scrollShift != 0 || previousX != card.targetX || previousY != card.targetY) {
+                            card.entering = false;
+                            card.delay = 0;
+                        }
+                    }
+                } else if (!animate) {
+                    card.entering = false;
+                    card.alpha.snap(0);
+                } else if (card.slot >= 0) {
+                    card.entering = false;
+                    float y = card.y.value() - oldScroll;
+                    card.y.snap(y);
+                    card.targetX = card.x.value();
+                    card.targetY = y - SidebarMotion.CARD_EXIT_SLIDE;
+                    card.delay = 0;
+                    // A tile still waiting for its entry stagger has never been displayed.
+                    if (card.alpha.value() == 0) card.alpha.snap(0);
+                }
+                card.slot = next;
             }
-            search.draw(g, x + 8, layout.searchY() + 8, query.isEmpty() && !searchFocused ? MUTED : TEXT, viewport);
+            gridMoving = animate;
+        }
+
+        private void advanceGrid() {
+            if (!gridMoving) return;
+            boolean moving = false;
+            for (Card card : cards) {
+                if (card.slot < 0 && card.alpha.value() == 0) continue;
+                float goal = card.slot < 0 ? 0 : 1;
+                float alpha = ease(card.alpha, goal, goal == 0 ? SidebarMotion.CARD_OUT : SidebarMotion.CARD_IN, card.delay);
+                if (card.entering) {
+                    // The slide shares the staggered fade's clock, including partial frames at the delay boundary.
+                    card.y.snap(card.targetY + SidebarMotion.CARD_ENTER_SLIDE * (1 - alpha));
+                    if (alpha == 1) card.entering = false;
+                } else if (alpha > 0) {
+                    spring(card.x, card.targetX, SidebarMotion.Spring.REFLOW);
+                    spring(card.y, card.targetY, SidebarMotion.Spring.REFLOW);
+                }
+                if (!SidebarMotion.settled(card.alpha, goal) || alpha > 0 && (!SidebarMotion.settled(card.x, card.targetX)
+                        || !SidebarMotion.settled(card.y, card.targetY))) moving = true;
+            }
+            gridMoving = moving;
         }
 
         private void renderCards(GuiGraphics g, float mx, float my) {
-            if (visibleCount == 0) {
-                empty.draw(g, SidebarLayout.CONTENT_X + 5, SidebarLayout.CONTENT_TOP + 10, MUTED, contentClip);
-                return;
-            }
-            int cardWidth = layout.cardWidth(), cardHeight = SidebarLayout.CARD_HEIGHT;
-            int first = Math.max(0, (int) (scroll / SidebarLayout.CARD_STEP) * 2);
-            int radius = GlassStyle.radius(GlassStyle.MEDIUM);
-            boolean listHovered = inContent(mx, my);
-            g.pose().pushMatrix().translate(0, -scroll);
-            for (int i = first; i < visibleCount; i++) {
-                int y = layout.cardY(i), x = layout.cardX(i);
-                if (y - scroll >= layout.contentBottom()) break;
-                Card card = visible[i];
-                boolean cardHover = listHovered && inside(mx, my + scroll, x, y, cardWidth, cardHeight);
-                rounded(g, x, y, cardWidth, cardHeight, radius, GlassStyle.row(rowState(card.hover, cardHover)), contentClip);
-                card.title.draw(g, x + 8, y + 8, TEXT, contentClip);
-                card.detail.draw(g, x + 8, y + 24, MUTED, contentClip);
-                if (card.module != null) {
-                    Visual visual = visuals.get(card.module);
-                    float state = motion(visual.toggleMotion, card.module.enabled() ? 1 : 0);
-                    toggle(g, x + cardWidth - TOGGLE_RIGHT, y + TOGGLE_Y, state, contentClip);
+            if (gridMoving) {
+                for (Card card : cards) {
+                    if (card.slot < 0 && card.alpha.value() > 0) renderCard(g, card, false, mx, my);
                 }
-                int gearX = x + GEAR_X, gearY = y + GEAR_Y;
-                boolean gearHover = listHovered && inside(mx, my + scroll, gearX, gearY, GEAR_WIDTH, GEAR_HEIGHT);
-                int gearFill = GlassStyle.row(rowState(card.gearHover, gearHover));
-                rounded(g, gearX, gearY, GEAR_WIDTH, GEAR_HEIGHT, GlassStyle.radius(GlassStyle.SMALL), gearFill, contentClip);
-                gear(g, gearX + GEAR_WIDTH / 2, gearY + GEAR_HEIGHT / 2, gearHover ? drawnAccent : MUTED);
-                if (gearHover) tooltip = "Settings";
-                else if (cardHover) tooltip = card.description;
             }
+            if (settings == null) {
+                int first = gridMoving ? 0 : Math.max(0, (int) (scroll / SidebarLayout.CARD_STEP) * 2);
+                for (int i = first; i < visibleCount; i++) {
+                    if (!gridMoving && layout.cardY(i) - scroll >= layout.contentBottom()) break;
+                    renderCard(g, visible[i], true, mx, my);
+                }
+            }
+            float emptyOpacity = ease(emptyAlpha, settings == null && visibleCount == 0 ? 1 : 0,
+                    SidebarMotion.CARD_IN, 0);
+            if (emptyOpacity > SidebarMotion.EPSILON) {
+                drawOpacity = emptyOpacity;
+                empty.draw(g, SidebarLayout.CONTENT_X + 5, SidebarLayout.CONTENT_TOP + 10, MUTED, contentClip);
+                drawOpacity = 1;
+            }
+        }
+
+        private float cardY(Card card) {
+            float y = card.y.value() - (card.slot < 0 ? 0 : scroll);
+            return open == 1 && !gridMoving && SidebarMotion.settled(scrollMotion, scrollTarget) ? snapY(y) : y;
+        }
+
+        private float cardX(Card card) {
+            float x = card.x.value();
+            return open == 1 && !gridMoving ? snapCoordinate(x, originX, transform.scale(), pixelScaleX) : x;
+        }
+
+        private void renderCard(GuiGraphics g, Card card, boolean interactive, float mx, float my) {
+            int w = layout.cardWidth(), h = SidebarLayout.CARD_HEIGHT;
+            float x = cardX(card), y = cardY(card);
+            float alpha = SidebarMotion.unit(card.alpha.value());
+            if (alpha <= SidebarMotion.EPSILON || y >= layout.contentBottom() || y + h <= SidebarLayout.CONTENT_TOP) return;
+            boolean listHovered = interactive && inContent(mx, my);
+            boolean cardHover = listHovered && inside(mx, my, x, y, w, h);
+            boolean gearHover = listHovered && inside(mx, my, x + GEAR_X, y + GEAR_Y, GEAR_WIDTH, GEAR_HEIGHT);
+            float cardState = rowState(card.hover, cardHover), gearState = rowState(card.gearHover, gearHover);
+
+            drawOpacity = alpha;
+            boolean previousSnap = snapLabels;
+            snapLabels &= !gridMoving && SidebarMotion.settled(scrollMotion, scrollTarget);
+            g.pose().pushMatrix().translate(x, y);
+            rounded(g, 0, 0, w, h, GlassStyle.radius(GlassStyle.MEDIUM), GlassStyle.row(cardState), contentClip);
+            card.title.draw(g, 8, 8, blend(TEXT, MUTED, .24f * Math.max(0, -cardState)), contentClip);
+            card.detail.draw(g, 8, 24, blend(MUTED, TEXT, .32f * Math.max(0, cardState)), contentClip);
+            if (card.module != null) {
+                float state = SidebarMotion.unit(spring(card.toggle, card.module.enabled() ? 1 : 0, SidebarMotion.Spring.TOGGLE));
+                toggle(g, w - TOGGLE_RIGHT, TOGGLE_Y, state, contentClip);
+            }
+            rounded(g, GEAR_X, GEAR_Y, GEAR_WIDTH, GEAR_HEIGHT, GlassStyle.radius(GlassStyle.SMALL),
+                    GlassStyle.row(gearState), contentClip);
+            gear(g, GEAR_X + GEAR_WIDTH / 2, GEAR_Y + GEAR_HEIGHT / 2,
+                    blend(MUTED, drawnAccent, Math.max(0, gearState)));
             g.pose().popMatrix();
+            drawOpacity = 1;
+            snapLabels = previousSnap;
+            if (gearHover) tooltip = "Settings";
+            else if (cardHover) tooltip = card.description;
+        }
+
+        private void renderScrollbar(GuiGraphics g) {
+            scrollbarHold = Math.max(0, scrollbarHold - seconds);
+            boolean moving = !SidebarMotion.settled(scrollMotion, scrollTarget) || scrollbarHold > 0;
+            float alpha = SidebarMotion.unit(spring(scrollbar, maxScroll > 0 && moving ? 1 : 0,
+                    SidebarMotion.Spring.SCROLLBAR));
+            if (alpha <= SidebarMotion.EPSILON || maxScroll <= 0) return;
+            int height = layout.contentHeight();
+            int thumb = Math.max(12, Math.round(height * (height / (height + maxScroll))));
+            float y = SidebarLayout.CONTENT_TOP + (height - thumb) * scroll / maxScroll;
+            drawOpacity = alpha;
+            rounded(g, layout.contentRight() + 3, SidebarLayout.CONTENT_TOP, 2, height,
+                    GlassStyle.radius(GlassStyle.SMALL), GlassStyle.ROW_HOVER);
+            g.pose().pushMatrix().translate(layout.contentRight() + 3, y);
+            rounded(g, 0, 0, 2, thumb, GlassStyle.radius(GlassStyle.SMALL), GlassStyle.alpha(MUTED, .55f));
+            g.pose().popMatrix();
+            drawOpacity = 1;
         }
 
         private void gear(GuiGraphics g, int x, int y, int color) {
@@ -1151,12 +1400,16 @@ public final class ClickGui extends Screen {
             rounded(g, x + 4, y - 1, 2, 2, radius, color, contentClip);
         }
 
-        private List<Setting<?>> settingsList() {
-            return settings.module == null ? theme.settings() : settings.module.settings();
+        private String heading(Card pane) {
+            return pane != null ? pane.name : query.isBlank() ? selected.title() : "Search results";
+        }
+
+        private List<Setting<?>> settingsList(Card pane) {
+            return pane.module == null ? theme.settings() : pane.module.settings();
         }
 
         private int updateSettings() {
-            List<Setting<?>> entries = settingsList();
+            List<Setting<?>> entries = settingsList(settings);
             int total = 0;
             for (int i = 0; i < entries.size(); i++) {
                 Setting<?> setting = entries.get(i);
@@ -1164,16 +1417,41 @@ public final class ClickGui extends Screen {
                 animateSetting(setting);
                 total += settingHeight(setting);
             }
-            settingsHeight = total;
+            settings.settingsHeight = total;
             motion(guiBinding, bindingGui ? 1 : 0);
             return total + (settings.module == null ? 70 : 32);
         }
 
-        private void renderSettings(GuiGraphics g, float mx, float my) {
+        private void renderExitingSettings(GuiGraphics g) {
+            for (int i = 0; i < exitingSettingsCount;) {
+                Card pane = exitingSettings[i];
+                float amount = ease(pane.settingsAlpha, 0, SidebarMotion.SETTINGS_OUT, 0);
+                if (amount <= SidebarMotion.EPSILON) {
+                    pane.settingsAlpha.snap(0);
+                    exitingSettings[i] = exitingSettings[--exitingSettingsCount];
+                    exitingSettings[exitingSettingsCount] = null;
+                    continue;
+                }
+                g.nextStratum();
+                float slide = SidebarMotion.SETTINGS_SLIDE * (1 - amount);
+                renderSettings(g, pane, pane.settingsScroll, slide, amount, -10000, -10000);
+                i++;
+            }
+        }
+
+        private void renderSettings(GuiGraphics g, Card pane, float paneScroll, float slide, float alpha, float mx, float my) {
+            if (alpha <= SidebarMotion.EPSILON) return;
             int x = SidebarLayout.CONTENT_X, w = layout.contentWidth();
-            int y = SidebarLayout.CONTENT_TOP - Math.round(scroll);
+            float offset = slide - paneScroll;
+            int whole = (int) Math.floor(offset);
+            float fraction = offset - whole;
+            int startY = SidebarLayout.CONTENT_TOP + whole, y = startY;
+            boolean hovered = inContent(mx, my);
+            my = hovered ? my - fraction : -10000;
+            drawOpacity = alpha;
             g.enableScissor(x, SidebarLayout.CONTENT_TOP, layout.contentRight(), layout.contentBottom());
-            List<Setting<?>> entries = settingsList();
+            g.pose().pushMatrix().translate(0, fraction);
+            List<Setting<?>> entries = settingsList(pane);
             for (int i = 0; i < entries.size(); i++) {
                 Setting<?> setting = entries.get(i);
                 int height = settingHeight(setting);
@@ -1181,12 +1459,14 @@ public final class ClickGui extends Screen {
                 if (y + height > SidebarLayout.CONTENT_TOP) renderSetting(g, setting, x, y, w, mx, my);
                 y += height;
             }
-            int actionsY = SidebarLayout.CONTENT_TOP - Math.round(scroll) + settingsHeight;
+            int actionsY = startY + pane.settingsHeight;
             if (actionsY < layout.contentBottom() && actionsY + 70 > SidebarLayout.CONTENT_TOP) {
-                if (settings.module == null) renderAppearanceActions(g, x, actionsY, w, mx, my);
-                else renderKeybind(g, settings.module, x, actionsY, w, mx, my);
+                if (pane.module == null) renderAppearanceActions(g, x, actionsY, w, mx, my);
+                else renderKeybind(g, pane.module, x, actionsY, w, mx, my);
             }
+            g.pose().popMatrix();
             g.disableScissor();
+            drawOpacity = 1;
         }
 
         boolean click(float x, float y, int button) {
@@ -1201,7 +1481,7 @@ public final class ClickGui extends Screen {
                 refreshSearch();
             }
             for (int i = 0; i < categories.length; i++) {
-                if (!inside(x, y, 9, CATEGORY_TOP + i * CATEGORY_STEP, SidebarLayout.RAIL - 17, 20)) continue;
+                if (!inside(x, y, 9, CATEGORY_TOP + i * CATEGORY_STEP, SidebarLayout.RAIL - 17, CATEGORY_HEIGHT)) continue;
                 if (selected != categories[i] || !query.isEmpty() || settings != null) {
                     selected = categories[i];
                     query = "";
@@ -1221,15 +1501,15 @@ public final class ClickGui extends Screen {
                 return true;
             }
             int cardWidth = layout.cardWidth();
-            for (int i = 0; i < visibleCount; i++) {
-                int cx = layout.cardX(i), cy = layout.cardY(i);
-                float contentY = y + scroll;
-                if (!inside(x, contentY, cx, cy, cardWidth, SidebarLayout.CARD_HEIGHT)) continue;
+            for (int i = visibleCount - 1; i >= 0; i--) {
                 Card card = visible[i];
-                if (card.module == null || inside(x, contentY, cx + GEAR_X, cy + GEAR_Y, GEAR_WIDTH, GEAR_HEIGHT)) {
+                if (card.alpha.value() <= SidebarMotion.EPSILON) continue;
+                float cx = cardX(card), cy = cardY(card);
+                if (!inside(x, y, cx, cy, cardWidth, SidebarLayout.CARD_HEIGHT)) continue;
+                if (card.module == null || inside(x, y, cx + GEAR_X, cy + GEAR_Y, GEAR_WIDTH, GEAR_HEIGHT)) {
                     savedGridScroll = scroll;
                     changeView(card, 0);
-                } else if (inside(x, contentY, cx + cardWidth - TOGGLE_RIGHT - 6, cy + TOGGLE_Y - 6, 36, 24)) {
+                } else if (inside(x, y, cx + cardWidth - TOGGLE_RIGHT - 6, cy + TOGGLE_Y - 6, 36, 24)) {
                     card.module.toggle(Module.ToggleSource.CLICK_GUI);
                     refreshCounts();
                 }
@@ -1239,9 +1519,12 @@ public final class ClickGui extends Screen {
         }
 
         private void clickSettings(float x, float y) {
-            int rowY = SidebarLayout.CONTENT_TOP - Math.round(scroll);
+            float offset = settings.renderedSlide - scroll;
+            int whole = (int) Math.floor(offset);
+            int rowY = SidebarLayout.CONTENT_TOP + whole;
+            y -= offset - whole;
             int w = layout.contentWidth();
-            List<Setting<?>> entries = settingsList();
+            List<Setting<?>> entries = settingsList(settings);
             for (int i = 0; i < entries.size(); i++) {
                 Setting<?> setting = entries.get(i);
                 int height = settingHeight(setting);
@@ -1263,16 +1546,55 @@ public final class ClickGui extends Screen {
         boolean scroll(float x, float y, double vertical) {
             if (layout == null || !inContent(x, y)) return false;
             scrollTarget = clamp(scrollTarget - (float) vertical * 34, 0, maxScroll);
+            scrollbarHold = SidebarMotion.SCROLLBAR_HOLD;
             return true;
         }
 
         private void changeView(Card next, float target) {
-            settings = next;
+            boolean animate = !animationsOff();
+            if (animate && !heading(next).equals(title.value)) beginHeadingTransition();
+            if (settings != next) {
+                if (animate && settings != null && settings.settingsAlpha.value() > 0) {
+                    settings.settingsScroll = scroll;
+                    exitingSettings[exitingSettingsCount++] = settings;
+                } else if (settings != null) settings.settingsAlpha.snap(0);
+                for (int i = 0; i < exitingSettingsCount; i++) {
+                    if (exitingSettings[i] != next) continue;
+                    exitingSettings[i] = exitingSettings[--exitingSettingsCount];
+                    exitingSettings[exitingSettingsCount] = null;
+                    break;
+                }
+                settings = next;
+                if (settings != null)
+                    settings.renderedSlide = animate ? SidebarMotion.SETTINGS_SLIDE * (1 - SidebarMotion.unit(settings.settingsAlpha.value())) : 0;
+            }
+            if (next == null) {
+                maxScroll = Math.max(0, layout.gridHeight(visibleCount) - layout.contentHeight());
+                target = clamp(target, 0, maxScroll);
+            }
+            placeGrid(scroll, target, animate);
             scrollTarget = scroll = target;
             scrollMotion.snap(target);
-            transition.snap(.25);
+            scrollbarHold = 0;
             clearEditing();
             refreshCounts();
+        }
+
+        private void beginHeadingTransition() {
+            float amount = SidebarMotion.unit(header.value());
+            if (previousTitle.label == null || amount >= .5f) {
+                SidebarLabel swap = previousTitle;
+                previousTitle = title;
+                title = swap;
+                swap = previousCounts;
+                previousCounts = counts;
+                counts = swap;
+                previousHadCounts = settings == null;
+                previousHeadingOpacity = amount;
+            } else {
+                previousHeadingOpacity *= 1 - amount;
+            }
+            header.snap(0);
         }
 
         private void clearEditing() {
@@ -1365,7 +1687,14 @@ public final class ClickGui extends Screen {
             }
 
             void draw(GuiGraphics g, int x, int y, int color, ScreenRectangle clip) {
-                if (label != null) label.draw(g, x, y, fade(GlassStyle.readableText(color)), clip);
+                if (label == null) return;
+                float tx = x, ty = y;
+                if (snapLabels) {
+                    var pose = g.pose();
+                    tx = snapCoordinate(tx, pose.m20(), pose.m00(), pixelScaleX);
+                    ty = snapCoordinate(ty, pose.m21(), pose.m11(), pixelScaleY);
+                }
+                label.draw(g, tx, ty, fade(GlassStyle.readableText(color)), clip);
             }
 
             int drawnWidth() { return label == null ? 0 : (int) Math.ceil(label.width()); }
@@ -1377,9 +1706,16 @@ public final class ClickGui extends Screen {
             final String name, description, searchName;
             final SidebarLabel title = new SidebarLabel(true), detail = new SidebarLabel(false);
             final Animation hover = new Animation(), gearHover = new Animation();
+            final Animation x = new Animation(), y = new Animation(), alpha = new Animation();
+            final Animation toggle, settingsAlpha = new Animation();
+            int slot = -1, nextSlot, settingsHeight;
+            float targetX, targetY, settingsScroll, renderedSlide;
+            double delay;
+            boolean entering;
 
             Card(Module module, String name, String description) {
                 this.module = module;
+                toggle = new Animation(module != null && module.enabled() ? 1 : 0);
                 category = module == null ? Category.CLIENT : module.category();
                 this.name = name;
                 this.description = description;
