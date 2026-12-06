@@ -13,12 +13,19 @@ public final class NotificationCenter {
     public static void sound(NotificationSound sound) { TOASTS.sound(sound); }
     public static void moduleToggled(Module module, boolean enabled, Module.ToggleSource source) {
         NotificationSettings settings = settings();
-        if (!settings.enabled.get()) { TOASTS.clear(); return; }
+        if (!settings.enabled.get()) { TOASTS.clearToggles(); return; }
         if (settings.source.get().equals("Keybind only") && source != Module.ToggleSource.KEYBIND) return;
         TOASTS.show(module, module.name(), enabled, System.nanoTime() * 1e-9, settings.duration.get(), settings.selectedStyle());
     }
+    public static void message(Object identity, String title, String detail, double duration, int tint) {
+        TOASTS.showMessage(identity, title, detail, System.nanoTime() * 1e-9, duration, tint);
+    }
+    public static void dismiss(Object identity) { TOASTS.dismiss(identity); }
     public static void tick() {
-        if (!settings().enabled.get()) { TOASTS.clear(); return; }
+        if (!settings().enabled.get()) {
+            TOASTS.clearToggles();
+            if (TOASTS.size() == 0 && TOASTS.waiting() == 0) return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.font != null && mc.getOverlay() == null) NotificationRenderer.prepare();
     }

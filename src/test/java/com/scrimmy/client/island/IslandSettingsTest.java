@@ -11,16 +11,18 @@ class IslandSettingsTest {
     @Test void sourceMutesAndAllControlsPersistIncludingUnknownSources() {
         Island source = new Island(), restored = new Island();
         assertEquals(Category.VISUAL,source.category()); assertFalse(source.enabled()); assertFalse(source.sound.get());
-        for (String name : new String[]{"DrillTrail", "ChunkFinder", "ActivityLog", "AutoTotem"}) {
+        for (String name : new String[]{"DrillTrail", "ChunkFinder", "ActivityLog", "AutoTotem", "LuckyRoll"}) {
             var setting = source.settings().stream().filter(s -> s.key().equals("source:" + name)).findFirst().orElseThrow();
             assertEquals("sources", setting.group().key());
             assertEquals(true, setting.get());
         }
         source.registerSource("DrillTrail").set(false);
+        source.registerSource("LuckyRoll").set(false);
         source.style.set("Solid"); source.idle.set("Always visible"); source.horizontal.set(-22.0); source.screens.set(false);
         JsonObject settings = new JsonObject(); source.settings().forEach(s -> SettingCodec.write(settings,s));
         restored.settings().forEach(s -> SettingCodec.read(settings,s)); restored.extraConfig(source.extraConfig());
         assertFalse(restored.registerSource("DrillTrail").get()); assertTrue(restored.registerSource("New module").get());
+        assertFalse(restored.registerSource("LuckyRoll").get());
         assertEquals("Solid",restored.style.get()); assertEquals("Always visible",restored.idle.get());
         assertEquals(-22,restored.horizontal.get()); assertFalse(restored.screens.get());
     }

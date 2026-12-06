@@ -17,10 +17,10 @@ abstract class GlassToastRenderer {
     private final String onText, offText;
     private final RoundedRenderer.ReusablePanel panel = new RoundedRenderer.ReusablePanel();
     private final Animation width, backgroundOpacity = new Animation(.78), radius, tint = new Animation(1);
-    protected ClientFonts.RetainedLabel name, on, off;
+    protected ClientFonts.RetainedLabel name, on, off, detail;
     private int revision = -1;
     private long generation = -1;
-    private String preparedName;
+    private String preparedName, preparedDetail;
 
     GlassToastRenderer(ToastStyle style, String onText, String offText) {
         this.style = style; this.onText = onText; this.offText = offText;
@@ -33,6 +33,10 @@ abstract class GlassToastRenderer {
         }
         if (revision != fontRevision || !toast.name().equals(preparedName)) {
             name = ClientFonts.retain(toast.name(), true); preparedName = toast.name();
+        }
+        if (revision != fontRevision || !java.util.Objects.equals(toast.detail(), preparedDetail)) {
+            preparedDetail = toast.detail();
+            detail = preparedDetail == null ? null : ClientFonts.retain(preparedDetail, false);
         }
         // Queued cards wait for prepared glyphs before starting their visible entrance.
         if (generation != toast.generation()) toast.reveal.snap(0);
@@ -56,6 +60,7 @@ abstract class GlassToastRenderer {
         int accent = GlassStyle.accent();
         int stateColor = GradientSetting.mix(GlassStyle.MUTED,
                 GradientSetting.mix(GlassStyle.TEXT, GlassStyle.readableText(accent), accentMix), state);
+        if (toast.tint() != 0) stateColor = toast.tint();
         g.pose().pushMatrix();
         g.pose().translate(x, y);
         float zoom = scale * (1 - motion.zoom() * (1 - opacity));
@@ -68,9 +73,13 @@ abstract class GlassToastRenderer {
     protected abstract void content(GuiGraphics g, ToastQueue.Toast toast, float width, float opacity,
                                     float state, int stateColor, ScreenRectangle viewport);
     protected final void name(GuiGraphics g, float x, float y, float room, float opacity, ScreenRectangle viewport) {
-        float scale = Math.min(1, Math.max(1, room) / Math.max(1, name.width()));
+        label(g, name, x, y, room, alpha(GlassStyle.TEXT, opacity), viewport);
+    }
+    protected final void label(GuiGraphics g, ClientFonts.RetainedLabel text, float x, float y,
+                               float room, int color, ScreenRectangle viewport) {
+        float scale = Math.min(1, Math.max(1, room) / Math.max(1, text.width()));
         g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(scale, scale);
-        name.draw(g, 0, 0, alpha(GlassStyle.TEXT, opacity), viewport);
+        text.draw(g, 0, 0, color, viewport);
         g.pose().popMatrix();
     }
     protected final void state(GuiGraphics g, float onX, float offX, float y, float opacity, float state,

@@ -39,7 +39,7 @@ public final class SettingCodec {
                 }
                 s.set(entries);
             } else if (setting instanceof com.scrimmy.client.island.IslandTextSetting s) s.set(value.getAsString());
-            else if (setting instanceof com.scrimmy.client.island.IslandKeySetting s) s.set(value.getAsInt());
+            else if (setting instanceof KeybindSetting s) s.set(value.getAsInt());
             else if (setting instanceof BooleanSetting s) s.set(value.getAsBoolean());
             else if (setting instanceof GroupSetting s) s.set(value.getAsBoolean());
             else if (setting instanceof NumberSetting s) s.set(value.getAsDouble());

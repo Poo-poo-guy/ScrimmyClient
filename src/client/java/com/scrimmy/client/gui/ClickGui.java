@@ -52,7 +52,7 @@ public final class ClickGui extends Screen {
     private final Map<BlockListSetting, String> blockSelection = new IdentityHashMap<>();
     private BlockListSetting editingBlocks;
     private com.scrimmy.client.island.IslandTextSetting islandText;
-    private com.scrimmy.client.island.IslandKeySetting islandKey;
+    private KeybindSetting bindingSetting;
     private String islandInput = "";
     private String blockInput = "", blockStatus = "Enter ID to add; click x to remove";
     private boolean gradientPosition, scrolling;
@@ -448,8 +448,8 @@ public final class ClickGui extends Screen {
         } else if (setting instanceof com.scrimmy.client.island.IslandTextSetting text) {
             drawClipped(g, text.label(), x+5,y+4,w-10,TEXT);
             drawClipped(g, islandText == text ? islandInput + "_" : text.get(), x+5,y+20,w-10,drawnAccent);
-        } else if (setting instanceof com.scrimmy.client.island.IslandKeySetting key) {
-            drawClipped(g, islandKey == key ? "Press a key (Esc clears)" : "Peek key: " + keyName(key.get()), x+5,y+12,w-10,TEXT);
+        } else if (setting instanceof KeybindSetting key) {
+            drawClipped(g, bindingSetting == key ? "Press a key (Esc clears)" : key.label() + ": " + keyName(key.get()), x+5,y+12,w-10,TEXT);
         } else if (setting instanceof NumberSetting number) {
             String value = numberLabel(number);
             int valueWidth = ClientFonts.width(value);
@@ -633,7 +633,7 @@ public final class ClickGui extends Screen {
         else if (setting instanceof GroupSetting group) group.toggle();
         else if (setting instanceof ActionSetting action) action.run();
         else if (setting instanceof com.scrimmy.client.island.IslandTextSetting text) { islandText = text; islandInput = text.get(); }
-        else if (setting instanceof com.scrimmy.client.island.IslandKeySetting key) { islandKey = key; }
+        else if (setting instanceof KeybindSetting key) { bindingSetting = key; }
         else if (setting instanceof BooleanSetting bool) bool.toggle();
         else if (setting instanceof ModeSetting mode) {
             int row = (int)(my - y - SETTING) / 20;
@@ -741,7 +741,7 @@ public final class ClickGui extends Screen {
             bindingHudEditor = false;
             return true;
         }
-        if (islandKey != null) { islandKey.set(event.key() == GLFW.GLFW_KEY_ESCAPE ? -1 : event.key()); islandKey = null; return true; }
+        if (bindingSetting != null) { bindingSetting.set(event.key() == GLFW.GLFW_KEY_ESCAPE ? -1 : event.key()); bindingSetting = null; return true; }
         if (islandText != null) {
             if (event.key() == GLFW.GLFW_KEY_ESCAPE) islandText = null;
             else if (event.key() == GLFW.GLFW_KEY_ENTER) { islandText.set(islandInput); islandText = null; }
@@ -1637,7 +1637,7 @@ public final class ClickGui extends Screen {
             bindingModule = null;
             editingBlocks = null;
             islandText = null;
-            islandKey = null;
+            bindingSetting = null;
             activeSetting = null;
             activeTrack = null;
             activeColorChannel = -1;
