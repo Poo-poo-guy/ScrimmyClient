@@ -1,6 +1,7 @@
 package com.scrimmy.client.notification;
 
 import com.scrimmy.client.ScrimmyClient;
+import com.scrimmy.client.hud.MessageDetails;
 import com.scrimmy.client.module.Module;
 
 import net.minecraft.client.Minecraft;
@@ -18,7 +19,10 @@ public final class NotificationCenter {
         TOASTS.show(module, module.name(), enabled, System.nanoTime() * 1e-9, settings.duration.get(), settings.selectedStyle());
     }
     public static void message(Object identity, String title, String detail, double duration, int tint) {
-        TOASTS.showMessage(identity, title, detail, System.nanoTime() * 1e-9, duration, tint);
+        message(identity, title, detail, duration, tint, null);
+    }
+    public static void message(Object identity, String title, String detail, double duration, int tint, MessageDetails extras) {
+        TOASTS.showMessage(identity, title, detail, System.nanoTime() * 1e-9, duration, tint, extras);
     }
     public static void dismiss(Object identity) { TOASTS.dismiss(identity); }
     public static void tick() {

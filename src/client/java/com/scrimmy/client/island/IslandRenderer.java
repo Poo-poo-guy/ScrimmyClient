@@ -3,6 +3,7 @@ package com.scrimmy.client.island;
 import com.scrimmy.client.setting.GradientSetting;
 import com.scrimmy.client.gui.HudEditorScreen;
 import com.scrimmy.client.hud.HudLayout;
+import com.scrimmy.client.hud.MessageDetails;
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.animation.Animation;
 import com.scrimmy.client.module.visual.Island;
@@ -41,16 +42,21 @@ public final class IslandRenderer {
         final IslandQueue.Icon icon;
         final int tint;
         final IslandReels reels;
-        final ClientFonts.RetainedLabel title, detail;
+        final MessageDetails extras;
+        final ClientFonts.RetainedLabel title, detail, hint;
         Content(IslandQueue.Message message, int fontRevision) {
             key = message.key;
             titleText = message.title; detailText = message.detail; type = message.type; icon = message.icon == null ? DEFAULT_ICONS[message.type.ordinal()] : message.icon;
-            tint = message.tint; reels = message.reels;
+            tint = message.tint; reels = message.reels; extras = message.extras;
             title = ClientFonts.retain(titleText, true);
             detail = reels == null ? ClientFonts.retain(detailText, false) : null;
+            hint = extras == null || extras.hint() == null ? null : ClientFonts.retain(extras.hint(), false);
             if (reels != null) reels.prepare(fontRevision);
         }
-        float detailWidth() { return reels == null ? detail.width() : reels.width(); }
+        float detailWidth() {
+            if (reels != null) return reels.width();
+            return Math.max(detail.width(), hint == null ? 0 : hint.width());
+        }
     }
     public IslandRenderer(Island module) {
         this.module = module;
@@ -94,7 +100,7 @@ public final class IslandRenderer {
         IslandQueue.Message message = module.queue.active;
         if (message == null) { shown = null; return; }
         boolean changed = current == null || reload || shown != message || current.type != message.type || current.icon != (message.icon == null ? DEFAULT_ICONS[message.type.ordinal()] : message.icon)
-            || current.tint != message.tint || current.reels != message.reels
+            || current.tint != message.tint || current.reels != message.reels || current.extras != message.extras
             || !current.titleText.equals(message.title) || !current.detailText.equals(message.detail);
         if (changed) {
             previous = reload ? null : current; current = new Content(message, fontRevision); changedAt = System.nanoTime()*1e-9;
@@ -129,7 +135,7 @@ public final class IslandRenderer {
                 idleLayout.width(module.display.get().equals("Rotate"),peek));
         float wanted = idleWidth*(1-notice)+messageWidth*notice;
         float w = width.spring(wanted, dt*module.speed.get(), 19, .78);
-        float notificationHeight = expanded ? (current.type == IslandQueue.Type.PROGRESS ? 62 : 48) : 30;
+        float notificationHeight = expanded ? (current.type == IslandQueue.Type.PROGRESS || current.hint != null ? 62 : 48) : 30;
         float idleHeight = peek ? 34+module.idleWidgets.count*17 : 30;
         float h = height.spring(idleHeight*(1-notice)+notificationHeight*notice, dt*module.speed.get(), 19, .8);
         float r = radius.spring(Math.min(h / 2, GlassStyle.radius(GlassStyle.LARGE)), dt*module.speed.get(), 19, .82);
@@ -163,6 +169,7 @@ public final class IslandRenderer {
         if (compact && active) {
             if (previous != null && blend < 1) content(g, previous, w, h, contentOpacity*(1-blend), details, 0, now);
             content(g, current, w, h, contentOpacity*blend, details, 6, now);
+            if (current.extras != null && contentOpacity * blend * details > .2f) current.extras.shown();
             if (module.queue.waiting() > 1) counters[module.queue.waiting()].draw(g, w/2-23, 10, alpha(GlassStyle.MUTED, opacity), viewport);
         } else if (current != null && notice > .001) {
             content(g,current,w,h,contentOpacity,details,6,now);
@@ -184,7 +191,11 @@ public final class IslandRenderer {
         content.title.draw(g, 0, 0, alpha(GlassStyle.TEXT, opacity), viewport);
         if (details > .001) {
             if (content.reels != null) content.reels.draw(g, 23, opacity * details, now, viewport);
-            else content.detail.draw(g, 0, 17, alpha(GlassStyle.MUTED, opacity * details), viewport);
+            else {
+                int detailColor = alpha(GlassStyle.MUTED, opacity * details);
+                content.detail.draw(g, 0, 17, detailColor, viewport);
+                if (content.hint != null) content.hint.draw(g, 0, 31, detailColor, viewport);
+            }
         }
         g.pose().popMatrix();
     }

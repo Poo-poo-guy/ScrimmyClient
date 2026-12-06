@@ -1,6 +1,7 @@
 package com.scrimmy.client.notification;
 
 import com.scrimmy.client.animation.AnimationStyle;
+import com.scrimmy.client.hud.MessageDetails;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -142,5 +143,23 @@ class ToastQueueTest {
         assertEquals(0xff86b7ff, queue.get(0).tint());
         queue.dismiss(roll);
         assertEquals(0, queue.size());
+    }
+
+    @Test void queuedFortuneRetainsItsHintAndSignalsVisibilityOnce() {
+        ToastQueue queue = new ToastQueue();
+        for (int i = 0; i < ToastQueue.LIMIT; i++) queue.show(new Object(), "Toggle", true, 0, 5);
+        int[] shown = {0};
+        String hint = "Feeling lucky? Press F8.";
+        queue.showMessage(new Object(), "Fortune of the day", "Media base today.", .1, 5, 0,
+                new MessageDetails(hint, () -> shown[0]++));
+        queue.clearToggles();
+        queue.update(.2, .1, false, 1, STYLE);
+        var fortune = queue.get(0);
+        assertEquals(hint, fortune.extras().hint());
+        assertEquals(ToastStyle.CARD.height() + 14, fortune.height());
+        assertEquals(0, shown[0]);
+        fortune.extras().shown();
+        fortune.extras().shown();
+        assertEquals(1, shown[0]);
     }
 }

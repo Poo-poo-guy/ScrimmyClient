@@ -91,6 +91,7 @@ public final class Island extends Module {
         registerSource(IslandManager.ACTIVITY_LOG);
         registerSource(IslandManager.AUTO_TOTEM);
         registerSource(IslandManager.LUCKY_ROLL);
+        registerSource(IslandManager.FORTUNE);
     }
     private NumberSetting number(String key, String label, double value, double min, double max, double step) {
         return add(new NumberSetting(key, label, value, min, max, step));

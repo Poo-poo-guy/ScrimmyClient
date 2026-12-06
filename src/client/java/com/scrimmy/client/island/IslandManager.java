@@ -1,5 +1,6 @@
 package com.scrimmy.client.island;
 
+import com.scrimmy.client.hud.MessageDetails;
 import com.scrimmy.client.module.visual.Island;
 import net.minecraft.client.Minecraft;
 
@@ -7,7 +8,7 @@ import net.minecraft.client.Minecraft;
 public final class IslandManager {
     public static final String DRILL_TRAIL = "DrillTrail", CHUNK_FINDER = "ChunkFinder";
     public static final String ACTIVITY_LOG = "ActivityLog", AUTO_TOTEM = "AutoTotem";
-    public static final String LUCKY_ROLL = "LuckyRoll";
+    public static final String LUCKY_ROLL = "LuckyRoll", FORTUNE = "Fortune";
     public static final int INFO_PRIORITY = 10, SUCCESS_PRIORITY = 20, WARNING_PRIORITY = 30, CRITICAL_PRIORITY = 40;
     private static volatile Island owner;
     private IslandManager() {}
@@ -31,9 +32,14 @@ public final class IslandManager {
     /** Client thread only. Visual messages suppress sound and may supply retained progress reels. */
     public static void postVisual(String key, String source, IslandQueue.Type type, String title, String detail,
                                   int priority, double duration, int tint, IslandReels reels) {
+        postVisual(key, source, type, title, detail, priority, duration, tint, reels, null);
+    }
+
+    public static void postVisual(String key, String source, IslandQueue.Type type, String title, String detail,
+                                  int priority, double duration, int tint, IslandReels reels, MessageDetails extras) {
         Island module = owner;
         if (module != null && module.accepting) {
-            deliver(module, key, source, type, title, detail, null, priority, duration, 0, true, tint, reels);
+            deliver(module, key, source, type, title, detail, null, priority, duration, 0, true, tint, reels, extras);
         }
     }
 
@@ -52,17 +58,17 @@ public final class IslandManager {
         long epoch = module.epoch;
         Minecraft.getInstance().execute(() -> {
             if (!module.accepting || module.epoch != epoch) return;
-            deliver(module, key, source, type, title, detail, icon, priority, durationSeconds, progress, false, 0, null);
+            deliver(module, key, source, type, title, detail, icon, priority, durationSeconds, progress, false, 0, null, null);
         });
     }
 
     private static void deliver(Island module, String key, String source, IslandQueue.Type type, String title, String detail,
                                 IslandQueue.Icon icon, int priority, double durationSeconds, float progress,
-                                boolean silent, int tint, IslandReels reels) {
+                                boolean silent, int tint, IslandReels reels, MessageDetails extras) {
         if (!module.registerSource(source).get()) return;
         double duration = Double.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : module.duration.get();
         module.queue.post(key, source, type, title, detail, icon, priority, Math.min(3600, duration),
-                progress, System.nanoTime() * 1e-9, silent, tint, reels);
+                progress, System.nanoTime() * 1e-9, silent, tint, reels, extras);
         module.prepare();
     }
 }

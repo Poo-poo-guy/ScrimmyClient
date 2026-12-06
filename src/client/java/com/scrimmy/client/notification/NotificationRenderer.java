@@ -73,7 +73,7 @@ public final class NotificationRenderer {
                 float width = WIDTHS[i] = renderer(toast).measure(toast, sw, dt, animated);
                 if (width <= 0) continue;
                 stackWidth = Math.max(stackWidth, Math.round(width));
-                stackHeight = Math.max(stackHeight, Math.max(0, toast.offset.value()) + toast.style().height());
+                stackHeight = Math.max(stackHeight, Math.max(0, toast.offset.value()) + toast.height());
             }
             if (PLACEMENT.customized() && stackWidth > 0) bounds = PLACEMENT.place(sw, sh, stackWidth, stackHeight);
         }
@@ -92,10 +92,10 @@ public final class NotificationRenderer {
             float x, y, scale = 1;
             if (bounds == null) {
                 x = (right ? sw - 12 - w / 2 : 12 + w / 2) + slide;
-                y = bottom ? sh - 12 - toast.style().height() - toast.offset.value() : 12 + toast.offset.value();
+                y = bottom ? sh - 12 - toast.height() - toast.offset.value() : 12 + toast.offset.value();
             } else {
                 scale = bounds.scale;
-                float width = Math.round(w) * scale, height = toast.style().height() * scale;
+                float width = Math.round(w) * scale, height = toast.height() * scale;
                 float left = right ? bounds.x + bounds.width - width : bounds.x;
                 x = HudLayout.clampOrigin(left + slide * scale, width, sw) + width / 2;
                 float offset = Math.max(0, toast.offset.value()) * scale;

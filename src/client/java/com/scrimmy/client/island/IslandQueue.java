@@ -1,5 +1,7 @@
 package com.scrimmy.client.island;
 
+import com.scrimmy.client.hud.MessageDetails;
+
 /** Client-thread queue. Waiting messages retain their remaining display time on interruption. */
 public final class IslandQueue {
     public enum Type { INFO, SUCCESS, WARNING, DANGER, PROGRESS }
@@ -20,6 +22,7 @@ public final class IslandQueue {
         boolean silent;
         int tint;
         IslandReels reels;
+        MessageDetails extras;
         public long order, revision;
         Message(String key) { this.key = key; }
     }
@@ -27,17 +30,17 @@ public final class IslandQueue {
     public void clear() { active = null; while (size > 0) waiting[--size] = null; }
     public void post(String key, String source, Type type, String title, String detail, Icon icon,
                      int priority, double duration, float progress, double now) {
-        post(key, source, type, title, detail, icon, priority, duration, progress, now, false, 0, null);
+        post(key, source, type, title, detail, icon, priority, duration, progress, now, false, 0, null, null);
     }
     void post(String key, String source, Type type, String title, String detail, Icon icon,
-              int priority, double duration, float progress, double now, boolean silent, int tint, IslandReels reels) {
+              int priority, double duration, float progress, double now, boolean silent, int tint, IslandReels reels, MessageDetails extras) {
         advance(now);
         Message m = active != null && active.key.equals(key) ? active : null;
         for (int i = 0; i < size && m == null; i++) if (waiting[i].key.equals(key)) m = waiting[i];
         if (m == null) { m = new Message(key); m.order = sequence++; waiting[size++] = m; }
         m.source = source; m.type = type; m.title = title; m.detail = detail == null ? "" : detail;
         m.icon = icon; m.priority = priority; m.remaining = duration; m.progress = Float.isFinite(progress) ? Math.clamp(progress, 0, 1) : 0;
-        m.silent = silent; m.tint = tint; m.reels = reels;
+        m.silent = silent; m.tint = tint; m.reels = reels; m.extras = extras;
         m.revision++;
         if (m == active) m.shownAt = now;
         choose(now);
