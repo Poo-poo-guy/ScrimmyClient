@@ -45,6 +45,23 @@ public final class FortuneText {
             "You are the main character of this chunk."
     );
 
+    private static final List<String> HINTS = List.of(
+            "Feeling lucky? Press %s.",
+            "Need a destination? Press %s.",
+            "Let fate pick your route: %s.",
+            "Press %s and see where the wind takes you."
+    );
+
+    public static int pickHint(RandomGenerator random, int previous) {
+        if (previous < 0 || previous >= HINTS.size()) return random.nextInt(HINTS.size());
+        int index = random.nextInt(HINTS.size() - 1);
+        return index < previous ? index : index + 1;
+    }
+
+    public static String hint(int index, String key) {
+        return HINTS.get(index).formatted(key);
+    }
+
     public record Pick(String text, int glow) {}
 
     private FortuneText() {}

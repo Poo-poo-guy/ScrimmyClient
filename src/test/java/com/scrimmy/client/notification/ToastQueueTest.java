@@ -162,4 +162,26 @@ class ToastQueueTest {
         fortune.extras().shown();
         assertEquals(1, shown[0]);
     }
+
+    @Test void fortuneHintReservesNoSpaceIfATargetBecomesActiveWhileQueued() {
+        ToastQueue queue = new ToastQueue();
+        for (int i = 0; i < ToastQueue.LIMIT; i++) queue.show(new Object(), "Toggle", true, 0, 5);
+        boolean[] targetActive = {false};
+        int[] hintsShown = {0};
+        var details = new MessageDetails("Feeling lucky? Press F8.", null,
+                () -> !targetActive[0], () -> hintsShown[0]++);
+        queue.showMessage(new Object(), "Fortune of the day", "Media base today.", .1, 5, 0, details);
+        targetActive[0] = true;
+        queue.clearToggles();
+        queue.update(.2, .1, false, 1, STYLE);
+        assertFalse(queue.get(0).extras().hintVisible());
+        assertEquals(ToastStyle.CARD.height(), queue.get(0).height());
+        assertEquals(0, hintsShown[0]);
+
+        targetActive[0] = false;
+        assertTrue(details.hintVisible());
+        details.hintShown();
+        details.hintShown();
+        assertEquals(1, hintsShown[0]);
+    }
 }

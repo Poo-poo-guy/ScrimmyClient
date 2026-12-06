@@ -23,6 +23,10 @@ final class CardToastRenderer extends GlassToastRenderer {
         name(g, x, 7, width - 42, opacity, viewport);
         if (detail == null) state(g, x, x, 22, opacity, state, color, false, viewport);
         else label(g, detail, x, 22, width - 42, alpha(color, opacity), viewport);
-        if (hint != null) label(g, hint, x, 36, width - 42, alpha(GlassStyle.MUTED, opacity), viewport);
+        var extras = toast.extras();
+        if (hint != null && extras != null && extras.hintVisible()) {
+            label(g, hint, x, 36, width - 42, alpha(GlassStyle.MUTED, opacity), viewport);
+            extras.hintShown();
+        }
     }
 }

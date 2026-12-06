@@ -61,6 +61,7 @@ public final class LuckyRoll extends Module {
     }
 
     public int rollKey() { return rollKey.get(); }
+    public boolean hasTarget() { return target != null; }
 
     @Override public void initialize() {
         guide.initialize();
