@@ -25,6 +25,9 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 import java.awt.Color;
 import java.util.ArrayList;
@@ -957,11 +960,14 @@ public final class ClickGui extends Screen {
         private static final int CATEGORY_TOP = 43, CATEGORY_STEP = 22, CATEGORY_HEIGHT = 20;
         private static final int GEAR_X = 6, GEAR_Y = 37, GEAR_WIDTH = 24, GEAR_HEIGHT = 21;
         private static final int TOGGLE_RIGHT = 35, TOGGLE_Y = 42;
-        private static final int MAX_QUERY = 64;
+        private static final int MAX_QUERY = 64, ICON_SIZE = 12;
+        private static final String SETTINGS_GEAR = "\ue006";
+        private static final Style ICON_STYLE = Style.EMPTY.withFont(
+                new FontDescription.Resource(Identifier.fromNamespaceAndPath("scrimmyclient", "sidebar_icons")));
         private final Category[] categories = Category.values();
         private final Animation[] categoryHover = new Animation[categories.length];
         private final SidebarLabel[] categoryNames = new SidebarLabel[categories.length];
-        private final SidebarLabel[] categoryIcons = new SidebarLabel[categories.length];
+        private final ClientFonts.RetainedGlyph[] categoryIcons = new ClientFonts.RetainedGlyph[categories.length];
         private final SidebarLabel[] categorySizes = new SidebarLabel[categories.length];
         private final String[] categoryCounts = new String[categories.length];
         private final Card[] cards = new Card[modules.all().size() + 1], visible = new Card[cards.length];
@@ -1003,7 +1009,6 @@ public final class ClickGui extends Screen {
             for (int i = 0; i < categories.length; i++) {
                 categoryHover[i] = new Animation();
                 categoryNames[i] = new SidebarLabel(false);
-                categoryIcons[i] = new SidebarLabel(true);
                 categorySizes[i] = new SidebarLabel(false);
                 categoryCounts[i] = Integer.toString(modules.in(categories[i]).size());
             }
@@ -1032,6 +1037,11 @@ public final class ClickGui extends Screen {
             if (fontRevision != revision) {
                 fontRevision = revision;
                 logo.prepare();
+                for (int i = 0; i < categories.length; i++) {
+                    categoryIcons[i] = ClientFonts.retainGlyph(categoryIcon(categories[i]), ICON_STYLE);
+                }
+                // Each card needs its own retained draw state for its position and tint.
+                for (Card card : cards) card.gear = ClientFonts.retainGlyph(SETTINGS_GEAR, ICON_STYLE);
             }
             int brandX = logo.ready ? 44 : 14;
             brand.set("Scrimmy Client", SidebarLayout.RAIL - brandX - 5);
@@ -1040,7 +1050,6 @@ public final class ClickGui extends Screen {
             back.set("Back", 48);
             for (int i = 0; i < categories.length; i++) {
                 categoryNames[i].set(categories[i].title(), SidebarLayout.RAIL - 50);
-                categoryIcons[i].set(categoryIcon(categories[i]), 12);
                 categorySizes[i].set(categoryCounts[i], 16);
             }
             for (Card card : cards) {
@@ -1053,11 +1062,12 @@ public final class ClickGui extends Screen {
 
         private String categoryIcon(Category category) {
             return switch (category) {
-                case COMBAT -> "+";
-                case RENDER -> "#";
-                case VISUAL -> "*";
-                case BASEFINDING -> "v";
-                case CLIENT -> "=";
+                case COMBAT -> "\ue000"; // Shield
+                case RENDER -> "\ue001"; // Eye
+                case CLIENT -> "\ue002"; // Sliders
+                case BASEFINDING -> "\ue003"; // Magnifying glass
+                case VISUAL -> "\ue004"; // Sparkle
+                default -> "\ue005"; // Generic plus
             };
         }
 
@@ -1207,7 +1217,8 @@ public final class ClickGui extends Screen {
                 int row = CATEGORY_TOP + i * CATEGORY_STEP;
                 float highlight = alpha * clamp(1 - Math.abs(y - row) / CATEGORY_STEP, 0, 1);
                 float hover = categoryHover[i].value();
-                categoryIcons[i].draw(g, 16, row + 6, blend(MUTED, drawnAccent, highlight), viewport);
+                drawIcon(g, categoryIcons[i], 16, row + (CATEGORY_HEIGHT - ICON_SIZE) / 2,
+                        GlassStyle.readableText(blend(MUTED, drawnAccent, highlight)), viewport);
                 categoryNames[i].draw(g, 30, row + 6, blend(TEXT, MUTED, .22f * Math.max(0, -hover)), viewport);
                 categorySizes[i].draw(g, SidebarLayout.RAIL - 24, row + 6, blend(MUTED, TEXT, .5f * Math.max(0, hover)), viewport);
             }
@@ -1398,8 +1409,8 @@ public final class ClickGui extends Screen {
             }
             rounded(g, GEAR_X, GEAR_Y, GEAR_WIDTH, GEAR_HEIGHT, GlassStyle.radius(GlassStyle.SMALL),
                     GlassStyle.row(gearState), contentClip);
-            gear(g, GEAR_X + GEAR_WIDTH / 2, GEAR_Y + GEAR_HEIGHT / 2,
-                    blend(MUTED, drawnAccent, Math.max(0, gearState)));
+            drawIcon(g, card.gear, GEAR_X + (GEAR_WIDTH - ICON_SIZE) / 2, GEAR_Y + (GEAR_HEIGHT - ICON_SIZE) / 2,
+                    blend(MUTED, drawnAccent, Math.max(0, gearState)), contentClip);
             g.pose().popMatrix();
             drawOpacity = 1;
             snapLabels = previousSnap;
@@ -1425,13 +1436,14 @@ public final class ClickGui extends Screen {
             drawOpacity = 1;
         }
 
-        private void gear(GuiGraphics g, int x, int y, int color) {
-            int radius = GlassStyle.radius(GlassStyle.SMALL);
-            RoundedRenderer.outline(g, x - 4, y - 4, 8, 8, radius, fade(color), contentClip);
-            rounded(g, x - 1, y - 6, 2, 2, radius, color, contentClip);
-            rounded(g, x - 1, y + 4, 2, 2, radius, color, contentClip);
-            rounded(g, x - 6, y - 1, 2, 2, radius, color, contentClip);
-            rounded(g, x + 4, y - 1, 2, 2, radius, color, contentClip);
+        private void drawIcon(GuiGraphics g, ClientFonts.RetainedGlyph icon, int x, int y, int color, ScreenRectangle clip) {
+            float tx = x, ty = y;
+            if (snapLabels) {
+                var pose = g.pose();
+                tx = snapCoordinate(tx, pose.m20(), pose.m00(), pixelScaleX);
+                ty = snapCoordinate(ty, pose.m21(), pose.m11(), pixelScaleY);
+            }
+            icon.draw(g, tx, ty, fade(color), clip);
         }
 
         private String heading(Card pane) {
@@ -1740,6 +1752,7 @@ public final class ClickGui extends Screen {
             final Category category;
             final String name, description, searchName;
             final SidebarLabel title = new SidebarLabel(true), detail = new SidebarLabel(false);
+            ClientFonts.RetainedGlyph gear;
             final Animation hover = new Animation(), gearHover = new Animation();
             final Animation x = new Animation(), y = new Animation(), alpha = new Animation();
             final Animation toggle, settingsAlpha = new Animation();

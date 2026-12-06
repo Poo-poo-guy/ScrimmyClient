@@ -119,6 +119,22 @@ public final class ClientFonts {
             }
         }
     }
+    /** Retain a glyph from a fixed font so artwork shares the label renderer without font crossfades. */
+    public static RetainedGlyph retainGlyph(String glyph, Style style) { return new RetainedGlyph(glyph, style); }
+
+    public static final class RetainedGlyph {
+        private final RetainedText glyph;
+
+        private RetainedGlyph(String glyph, Style style) {
+            this.glyph = new RetainedText(Minecraft.getInstance().font,
+                    new Component[]{Component.literal(glyph).setStyle(style)}, new float[]{0});
+        }
+
+        public void draw(GuiGraphics g, float x, float y, int color, net.minecraft.client.gui.navigation.ScreenRectangle viewport) {
+            glyph.draw(g, x, y, color, viewport);
+        }
+    }
+
     private static int layoutWidth(String text, boolean bold) {
         float width = 0;
         for (Family family : FAMILIES) width = Math.max(width, family.layout(text, bold).width);
