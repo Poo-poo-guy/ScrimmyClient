@@ -60,6 +60,8 @@ public final class LuckyRoll extends Module {
         arrival.tooltip("Horizontal distance from the target that counts as arriving.");
     }
 
+    public int rollKey() { return rollKey.get(); }
+
     @Override public void initialize() {
         guide.initialize();
         ClientTickEvents.START_CLIENT_TICK.register(this::handleKeys);

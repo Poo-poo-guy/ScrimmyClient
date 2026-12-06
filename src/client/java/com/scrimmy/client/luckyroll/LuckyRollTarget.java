@@ -1,5 +1,7 @@
 package com.scrimmy.client.luckyroll;
 
+import com.scrimmy.client.theme.RarityColors;
+
 import java.util.Arrays;
 import java.util.random.RandomGenerator;
 
@@ -11,8 +13,8 @@ public record LuckyRollTarget(double x, double z, double distance, String direct
             "North", "North-East", "East", "South-East", "South", "South-West", "West", "North-West"
     };
     public enum Rarity {
-        PLAIN("", 0, 0), COMMON("Common", 0xff81d8ad, .20),
-        RARE("Rare", 0xff86b7ff, .40), LEGENDARY("Legendary", 0xffffce72, .65);
+        PLAIN("", 0, 0), COMMON("Common", RarityColors.COMMON, .20),
+        RARE("Rare", RarityColors.RARE, .40), LEGENDARY("Legendary", RarityColors.LEGENDARY, .65);
 
         public final String label;
         public final int color;
