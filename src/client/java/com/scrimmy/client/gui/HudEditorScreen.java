@@ -7,6 +7,7 @@ import com.scrimmy.client.animation.Easing;
 import com.scrimmy.client.config.ConfigStore;
 import com.scrimmy.client.hud.HudLayout;
 import com.scrimmy.client.island.IslandHud;
+import com.scrimmy.client.module.visual.LuckyRoll;
 import com.scrimmy.client.notification.NotificationRenderer;
 import com.scrimmy.client.render.ClientFonts;
 import com.scrimmy.client.render.RoundedRenderer;
@@ -25,6 +26,7 @@ public final class HudEditorScreen extends Screen {
     private static final int LABEL_HEIGHT = 14, BUTTON_WIDTH = 66, BUTTON_HEIGHT = 22, GAP = 4;
     private static final float SNAP_DISTANCE = 7, SNAP_FULL = 3;
     private final ConfigStore config;
+    private final LuckyRoll luckyRoll = ScrimmyClient.MODULES.find(LuckyRoll.class);
     private final Entry[] entries;
     private final Control reset = new Control("Reset");
     private final Control resetAll = new Control("Reset all");
@@ -100,6 +102,7 @@ public final class HudEditorScreen extends Screen {
 
         g.nextStratum();
         shape(scrim, g, 0, 0, width, height, 0, GlassStyle.alpha(GlassStyle.SCRIM, opacity), false);
+        luckyRoll.renderGuide(g);
         IslandHud.render(g);
         NotificationRenderer.render(g);
         g.nextStratum();

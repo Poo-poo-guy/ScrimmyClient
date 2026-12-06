@@ -52,9 +52,9 @@ public final class NotificationRenderer {
     public static void render(GuiGraphics g) {
         ToastQueue queue = NotificationCenter.TOASTS;
         NotificationSettings settings = NotificationCenter.settings();
-        if (!settings.enabled.get()) { queue.clear(); return; }
+        if (!settings.enabled.get()) queue.clearToggles();
         Minecraft mc = Minecraft.getInstance();
-        if (drawnFrame == frame || mc.getOverlay() != null || queue.size() == 0) return;
+        if (drawnFrame == frame || mc.getOverlay() != null || (queue.size() == 0 && queue.waiting() == 0)) return;
         drawnFrame = frame;
         var theme = ScrimmyClient.THEME;
         boolean animated = theme.animations.get();

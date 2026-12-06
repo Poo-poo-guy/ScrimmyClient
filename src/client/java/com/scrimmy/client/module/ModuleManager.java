@@ -6,6 +6,7 @@ import com.scrimmy.client.module.visual.TypingAnimation;
 import com.scrimmy.client.module.visual.BlockESPModule;
 import com.scrimmy.client.module.visual.AntiVanish;
 import com.scrimmy.client.module.visual.LogoutGhosts;
+import com.scrimmy.client.module.visual.LuckyRoll;
 import com.scrimmy.client.module.visual.Freecam;
 import com.scrimmy.client.module.basefinding.Basefinding;
 import com.scrimmy.client.module.basefinding.CaveAnalyzer;
@@ -40,6 +41,7 @@ public final class ModuleManager {
         register(new AntiVanish());
         register(new LogoutGhosts());
         register(new Freecam());
+        register(new LuckyRoll());
         register(new Basefinding());
         register(new com.scrimmy.client.module.basefinding.ChunkFinderV2());
         register(new DrillTrail());

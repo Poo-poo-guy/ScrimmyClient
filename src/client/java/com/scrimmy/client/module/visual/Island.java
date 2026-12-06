@@ -22,7 +22,7 @@ public final class Island extends Module {
     public final BooleanSetting sound = add(new BooleanSetting("sound", "Sound", false));
     public final ModeSetting logo = add(new ModeSetting("logo","Logo","Image","Image","Text","Off"));
     public final BooleanSetting logoTint = add(new BooleanSetting("logoTint","Tint logo with accent color",false));
-    public final IslandKeySetting peekKey = add(new IslandKeySetting());
+    public final KeybindSetting peekKey = add(new KeybindSetting("peekKey", "Peek key"));
     public static final String[] WIDGETS = {"Clock","FPS","Ping","Coordinates","Facing","Server","Session","Totems","Weather"};
     public final BooleanSetting[] widgets = new BooleanSetting[9];
     public final NumberSetting[] widgetOrder = new NumberSetting[9];
@@ -90,6 +90,7 @@ public final class Island extends Module {
         registerSource(IslandManager.CHUNK_FINDER);
         registerSource(IslandManager.ACTIVITY_LOG);
         registerSource(IslandManager.AUTO_TOTEM);
+        registerSource(IslandManager.LUCKY_ROLL);
     }
     private NumberSetting number(String key, String label, double value, double min, double max, double step) {
         return add(new NumberSetting(key, label, value, min, max, step));

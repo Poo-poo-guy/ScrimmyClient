@@ -17,6 +17,9 @@ public final class IslandQueue {
         public int priority;
         public double remaining, shownAt;
         public float progress;
+        boolean silent;
+        int tint;
+        IslandReels reels;
         public long order, revision;
         Message(String key) { this.key = key; }
     }
@@ -24,12 +27,17 @@ public final class IslandQueue {
     public void clear() { active = null; while (size > 0) waiting[--size] = null; }
     public void post(String key, String source, Type type, String title, String detail, Icon icon,
                      int priority, double duration, float progress, double now) {
+        post(key, source, type, title, detail, icon, priority, duration, progress, now, false, 0, null);
+    }
+    void post(String key, String source, Type type, String title, String detail, Icon icon,
+              int priority, double duration, float progress, double now, boolean silent, int tint, IslandReels reels) {
         advance(now);
         Message m = active != null && active.key.equals(key) ? active : null;
         for (int i = 0; i < size && m == null; i++) if (waiting[i].key.equals(key)) m = waiting[i];
         if (m == null) { m = new Message(key); m.order = sequence++; waiting[size++] = m; }
         m.source = source; m.type = type; m.title = title; m.detail = detail == null ? "" : detail;
         m.icon = icon; m.priority = priority; m.remaining = duration; m.progress = Float.isFinite(progress) ? Math.clamp(progress, 0, 1) : 0;
+        m.silent = silent; m.tint = tint; m.reels = reels;
         m.revision++;
         if (m == active) m.shownAt = now;
         choose(now);
@@ -54,6 +62,14 @@ public final class IslandQueue {
         if (active != null && active.source.equals(source)) active = null;
         for (int i = size - 1; i >= 0; i--) if (waiting[i].source.equals(source)) remove(i);
         choose(now);
+    }
+    void dismiss(String key, String source, double now) {
+        if (matches(active, key, source)) active = null;
+        for (int i = size - 1; i >= 0; i--) if (matches(waiting[i], key, source)) remove(i);
+        choose(now);
+    }
+    private static boolean matches(Message message, String key, String source) {
+        return message != null && message.key.equals(key) && message.source.equals(source);
     }
     private void choose(double now) {
         if (size == 0) return;

@@ -40,4 +40,14 @@ class IslandQueueTest {
         post(q,"a",1,0); post(q,"b",1,0); q.advance(5); assertEquals("a",q.active.key);
         q.clear(); assertNull(q.active); assertEquals(0,q.waiting());
     }
+    @Test void dismissCancelsOnlyTheMatchingSourceAndKey() {
+        IslandQueue queue = new IslandQueue();
+        post(queue, "unrelated", 20, 0);
+        queue.post("roll", "LuckyRoll", IslandQueue.Type.PROGRESS, "Rolling", "", null, 20, 2, 0, 0);
+        queue.dismiss("roll", "Other source", 1);
+        assertEquals(1, queue.waiting());
+        queue.dismiss("roll", "LuckyRoll", 1);
+        assertEquals(0, queue.waiting());
+        assertEquals("unrelated", queue.active.key);
+    }
 }

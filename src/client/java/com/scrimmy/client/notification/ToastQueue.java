@@ -28,27 +28,46 @@ public final class ToastQueue {
         show(identity, name, enabled, now, duration, ToastStyle.CARD);
     }
     public void show(Object identity, String name, boolean enabled, double now, double duration, ToastStyle style) {
+        show(identity, name, null, enabled, now, duration, style, 0);
+    }
+    void showMessage(Object identity, String name, String detail, double now, double duration, int tint) {
+        show(identity, name, detail, true, now, duration, ToastStyle.CARD, tint);
+    }
+    private void show(Object identity, String name, String detail, boolean enabled, double now,
+                      double duration, ToastStyle style, int tint) {
         for (int i = 0; i < size; i++) {
             Toast toast = visible[i];
             if (toast.identity == identity) {
                 boolean stateChanged = toast.enabled != enabled;
-                toast.name = name; toast.enabled = enabled; toast.closing = false;
+                toast.name = name; toast.detail = detail; toast.tint = tint; toast.enabled = enabled; toast.closing = false;
                 toast.deadline = now + duration + .4;
                 toast.pulse.snap(1);
-                if (stateChanged) notifySound(enabled);
+                if (stateChanged && detail == null) notifySound(enabled);
                 return;
             }
         }
         for (int i = 0; i < waiting; i++) {
             Pending entry = pending[i];
-            if (entry.identity == identity) { entry.name = name; entry.enabled = enabled; entry.duration = duration; entry.style = style; return; }
+            if (entry.identity == identity) {
+                entry.set(identity, name, detail, enabled, duration, style, tint);
+                return;
+            }
         }
-        if (size < LIMIT && waiting == 0) { spawn(identity, name, enabled, now, duration, style); return; }
-        if (waiting == LIMIT) removePending(); // Invisible overflow is bounded as well.
+        if (size < LIMIT && waiting == 0) { spawn(identity, name, detail, enabled, now, duration, style, tint); return; }
+        if (waiting == LIMIT) removePending(0); // Invisible overflow is bounded as well.
         Pending entry = pending[waiting++];
-        entry.identity = identity; entry.name = name; entry.enabled = enabled; entry.duration = duration; entry.style = style;
+        entry.set(identity, name, detail, enabled, duration, style, tint);
         // Finish the oldest toast's exit before reusing its slot: never cut a visible toast off.
         if (size > 0) visible[size - 1].closing = true;
+    }
+
+    void clearToggles() {
+        for (int i = size - 1; i >= 0; i--) if (visible[i].detail == null) remove(i);
+        for (int i = waiting - 1; i >= 0; i--) if (pending[i].detail == null) removePending(i);
+    }
+    void dismiss(Object identity) {
+        for (int i = size - 1; i >= 0; i--) if (visible[i].identity == identity) remove(i);
+        for (int i = waiting - 1; i >= 0; i--) if (pending[i].identity == identity) removePending(i);
     }
 
     public void update(double now, double dt, boolean animations, double speed, AnimationStyle style) {
@@ -72,20 +91,21 @@ public final class ToastQueue {
         }
         while (size < LIMIT && waiting > 0) {
             Pending entry = pending[0];
-            spawn(entry.identity, entry.name, entry.enabled, now, entry.duration, entry.style);
-            removePending();
+            spawn(entry.identity, entry.name, entry.detail, entry.enabled, now, entry.duration, entry.style, entry.tint);
+            removePending(0);
         }
         if (waiting > 0 && size == LIMIT) visible[size - 1].closing = true;
     }
 
-    private void spawn(Object identity, String name, boolean enabled, double now, double duration, ToastStyle style) {
+    private void spawn(Object identity, String name, String detail, boolean enabled, double now,
+                       double duration, ToastStyle style, int tint) {
         Toast toast = visible[size];
         System.arraycopy(visible, 0, visible, 1, size);
         visible[0] = toast; size++;
-        toast.identity = identity; toast.name = name; toast.enabled = enabled; toast.style = style;
+        toast.identity = identity; toast.name = name; toast.detail = detail; toast.tint = tint; toast.enabled = enabled; toast.style = style;
         toast.closing = false; toast.deadline = now + duration + .4; toast.generation++;
         toast.reveal.snap(0); toast.offset.snap(0); toast.state.snap(enabled ? 1 : 0); toast.pulse.snap(1);
-        notifySound(enabled);
+        if (detail == null) notifySound(enabled);
     }
     private void notifySound(boolean enabled) {
         // Audio must remain cosmetic, including when a provider fails.
@@ -97,23 +117,27 @@ public final class ToastQueue {
         if (moved > 0) System.arraycopy(visible, index + 1, visible, index, moved);
         visible[--size] = retired;
     }
-    private void removePending() {
-        Pending retired = pending[0]; retired.identity = null;
-        System.arraycopy(pending, 1, pending, 0, --waiting);
-        pending[waiting] = retired;
+    private void removePending(int index) {
+        Pending retired = pending[index]; retired.identity = null;
+        int moved = waiting - index - 1;
+        if (moved > 0) System.arraycopy(pending, index + 1, pending, index, moved);
+        pending[--waiting] = retired;
     }
 
     public static final class Toast {
         public final int slot;
         public final Animation reveal = new Animation(), offset = new Animation(), state = new Animation(), pulse = new Animation();
         private Object identity;
-        private String name;
+        private String name, detail;
+        private int tint;
         private ToastStyle style;
         private boolean enabled, closing;
         private double deadline;
         private long generation;
         Toast(int slot) { this.slot = slot; }
         public String name() { return name; }
+        String detail() { return detail; }
+        int tint() { return tint; }
         public ToastStyle style() { return style; }
         public boolean enabled() { return enabled; }
         public boolean closing() { return closing; }
@@ -121,9 +145,15 @@ public final class ToastQueue {
     }
     private static final class Pending {
         Object identity;
-        String name;
+        String name, detail;
+        int tint;
         boolean enabled;
         double duration;
         ToastStyle style;
+
+        void set(Object identity, String name, String detail, boolean enabled, double duration, ToastStyle style, int tint) {
+            this.identity = identity; this.name = name; this.detail = detail; this.enabled = enabled;
+            this.duration = duration; this.style = style; this.tint = tint;
+        }
     }
 }

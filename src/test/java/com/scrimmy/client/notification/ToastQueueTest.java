@@ -125,4 +125,22 @@ class ToastQueueTest {
         assertEquals(9, calls[0]); // Only four new visible cards; discarded/pending requests stay silent.
     }
 
+    @Test void aQueuedVisualMessageSurvivesToggleMuteAndMakesNoSound() {
+        ToastQueue queue = new ToastQueue();
+        int[] sounds = {0};
+        queue.sound(enabled -> sounds[0]++);
+        for (int i = 0; i < ToastQueue.LIMIT; i++) queue.show(new Object(), "Toggle", true, 0, 5);
+        Object roll = new Object();
+        queue.showMessage(roll, "North-East · 2000 blocks", "Rare · X 560.0 · Z -1920.0", .1, 5, 0xff86b7ff);
+        queue.clearToggles();
+        assertEquals(0, queue.size());
+        assertEquals(1, queue.waiting());
+        queue.update(.2, .1, false, 1, STYLE);
+        assertEquals(ToastQueue.LIMIT, sounds[0]);
+        assertEquals(1, queue.size());
+        assertEquals("Rare · X 560.0 · Z -1920.0", queue.get(0).detail());
+        assertEquals(0xff86b7ff, queue.get(0).tint());
+        queue.dismiss(roll);
+        assertEquals(0, queue.size());
+    }
 }

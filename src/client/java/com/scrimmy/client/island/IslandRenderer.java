@@ -19,6 +19,7 @@ public final class IslandRenderer {
     private HudLayout.Element placement;
     private final PanelBlur blur = new PanelBlur();
     private final RoundedRenderer.ReusablePanel panel = new RoundedRenderer.ReusablePanel();
+    private final RoundedRenderer.ReusablePanel glow = new RoundedRenderer.ReusablePanel();
     private final RoundedRenderer.ReusablePanel[] shapes = new RoundedRenderer.ReusablePanel[12];
     private final Animation width = new Animation(38), height = new Animation(20), radius = new Animation(10), reveal = new Animation();
     private final IslandLogo logo = new IslandLogo();
@@ -35,14 +36,21 @@ public final class IslandRenderer {
     private boolean peekLayout;
     private IslandQueue.Message shown;
     private static final class Content {
-        final String titleText, detailText;
+        final String key, titleText, detailText;
         final IslandQueue.Type type;
         final IslandQueue.Icon icon;
+        final int tint;
+        final IslandReels reels;
         final ClientFonts.RetainedLabel title, detail;
-        Content(IslandQueue.Message message) {
+        Content(IslandQueue.Message message, int fontRevision) {
+            key = message.key;
             titleText = message.title; detailText = message.detail; type = message.type; icon = message.icon == null ? DEFAULT_ICONS[message.type.ordinal()] : message.icon;
-            title = ClientFonts.retain(titleText, true); detail = ClientFonts.retain(detailText, false);
+            tint = message.tint; reels = message.reels;
+            title = ClientFonts.retain(titleText, true);
+            detail = reels == null ? ClientFonts.retain(detailText, false) : null;
+            if (reels != null) reels.prepare(fontRevision);
         }
+        float detailWidth() { return reels == null ? detail.width() : reels.width(); }
     }
     public IslandRenderer(Island module) {
         this.module = module;
@@ -86,10 +94,11 @@ public final class IslandRenderer {
         IslandQueue.Message message = module.queue.active;
         if (message == null) { shown = null; return; }
         boolean changed = current == null || reload || shown != message || current.type != message.type || current.icon != (message.icon == null ? DEFAULT_ICONS[message.type.ordinal()] : message.icon)
+            || current.tint != message.tint || current.reels != message.reels
             || !current.titleText.equals(message.title) || !current.detailText.equals(message.detail);
         if (changed) {
-            previous = reload ? null : current; current = new Content(message); changedAt = System.nanoTime()*1e-9;
-            if (shown != message && module.sound.get()) NotificationAudio.hook().onShown(true);
+            previous = reload ? null : current; current = new Content(message, fontRevision); changedAt = System.nanoTime()*1e-9;
+            if (shown != message && !message.silent && module.sound.get()) NotificationAudio.hook().onShown(true);
         }
         shown = message;
     }
@@ -106,10 +115,13 @@ public final class IslandRenderer {
         if (!active && !idle && !peek && opacity < .001) { previous = current = null; return; }
         double age = now-changedAt;
         boolean compact = active;
-        boolean expanded = compact && age > .42 && (!current.detailText.isEmpty() || current.type == IslandQueue.Type.PROGRESS);
+        boolean reelResult = compact && previous != null && previous.reels != null
+                && previous.key.equals(current.key) && current.type == IslandQueue.Type.SUCCESS;
+        boolean expanded = compact && (reelResult || age > (current.reels == null ? .42 : .10))
+                && (!current.detailText.isEmpty() || current.type == IslandQueue.Type.PROGRESS);
         float scale = module.scale.get().floatValue();
         float available = Math.max(38, (g.guiWidth()-16)/scale);
-        float messageWidth = compact ? Math.min(available, Math.max(110, Math.max(current.title.width(), expanded ? current.detail.width() : 0)+64)) : 38;
+        float messageWidth = compact ? Math.min(available, Math.max(110, Math.max(current.title.width(), expanded ? current.detailWidth() : 0)+64)) : 38;
         idleLayout.select(now, module.rotateSeconds.get());
         float anchor = IslandIdleLayout.anchor(g.guiWidth(), module.horizontal.get().floatValue(), scale);
         boolean moved = placement.customized();
@@ -122,7 +134,7 @@ public final class IslandRenderer {
         float h = height.spring(idleHeight*(1-notice)+notificationHeight*notice, dt*module.speed.get(), 19, .8);
         float r = radius.spring(Math.min(h / 2, GlassStyle.radius(GlassStyle.LARGE)), dt*module.speed.get(), 19, .82);
         int accent = GlassStyle.accent();
-        int tint = active ? tint(current.type, accent) : accent;
+        int tint = active ? tint(current, accent) : accent;
         boolean glass = module.style.get().equals("Glass");
         if (glass) blur.capture(mc);
         else blur.close();
@@ -140,19 +152,22 @@ public final class IslandRenderer {
         }
         g.pose().translate(x, y); g.pose().scale(scale, scale);
         panel.surface(g, Math.round(w), Math.round(h), Math.round(r), opacity, viewport, blur.texture());
+        if (active && current.tint != 0) {
+            glow.outline(g, Math.round(w), Math.round(h), Math.round(r), alpha(tint, .36f * opacity * notice), viewport);
+        }
         float blend = Math.clamp((float)((now-changedAt)/.18), 0, 1);
         if(peek) peekLayout=true; else if(h<30.05f) peekLayout=false;
         idleContent(g,w,h,opacity*(1-notice),peekLayout);
         float contentOpacity = opacity*notice;
         float details = Math.clamp(detailReveal.spring(expanded ? 1 : 0,dt*module.speed.get(),22,1),0,1);
         if (compact && active) {
-            if (previous != null && blend < 1) content(g, previous, w, h, contentOpacity*(1-blend), details, 0);
-            content(g, current, w, h, contentOpacity*blend, details, 6);
+            if (previous != null && blend < 1) content(g, previous, w, h, contentOpacity*(1-blend), details, 0, now);
+            content(g, current, w, h, contentOpacity*blend, details, 6, now);
             if (module.queue.waiting() > 1) counters[module.queue.waiting()].draw(g, w/2-23, 10, alpha(GlassStyle.MUTED, opacity), viewport);
         } else if (current != null && notice > .001) {
-            content(g,current,w,h,contentOpacity,details,6);
+            content(g,current,w,h,contentOpacity,details,6,now);
         }
-        if(active) lastProgress=module.queue.active.progress;
+        if (active) lastProgress = current.reels == null ? module.queue.active.progress : current.reels.progress(now);
         if (details > .001 && notice > .001 && current != null && current.type == IslandQueue.Type.PROGRESS) {
             shape(g, 10, 0, h-10, Math.round(w-28), 3, 1, alpha(GlassStyle.TRACK, contentOpacity*details));
             shape(g, 11, -(w-28)*(1-lastProgress)/2, h-10,
@@ -160,14 +175,17 @@ public final class IslandRenderer {
         }
         g.pose().popMatrix();
     }
-    private void content(GuiGraphics g, Content content, float w, float h, float opacity, float details, int offset) {
+    private void content(GuiGraphics g, Content content, float w, float h, float opacity, float details, int offset, double now) {
         if (opacity < .001) return;
-        int tint = tint(content.type, GlassStyle.accent());
+        int tint = tint(content, GlassStyle.accent());
         icon(g, content.icon, -w/2+17, 15, alpha(tint, opacity), offset);
-        float fit = Math.min(1, Math.max(1,w-66)/Math.max(1, Math.max(content.title.width(), details > .001 ? content.detail.width() : 0)));
+        float fit = Math.min(1, Math.max(1,w-66)/Math.max(1, Math.max(content.title.width(), details > .001 ? content.detailWidth() : 0)));
         g.pose().pushMatrix(); g.pose().translate(-w/2+32, 10); g.pose().scale(fit, fit);
         content.title.draw(g, 0, 0, alpha(GlassStyle.TEXT, opacity), viewport);
-        if (details > .001) content.detail.draw(g, 0, 17, alpha(GlassStyle.MUTED, opacity*details), viewport);
+        if (details > .001) {
+            if (content.reels != null) content.reels.draw(g, 23, opacity * details, now, viewport);
+            else content.detail.draw(g, 0, 17, alpha(GlassStyle.MUTED, opacity * details), viewport);
+        }
         g.pose().popMatrix();
     }
     private float logoWidth() {
@@ -222,8 +240,9 @@ public final class IslandRenderer {
     private void shape(GuiGraphics g,int slot,float x,float y,int w,int h,int r,int color) {
         g.pose().pushMatrix(); g.pose().translate(x,y); shapes[slot].fill(g,w,h,r,color,viewport); g.pose().popMatrix();
     }
-    private static int tint(IslandQueue.Type type,int accent) {
-        return GradientSetting.mix(accent, switch(type) { case INFO -> accent; case SUCCESS -> 0xff77d7a1; case WARNING -> 0xffe9c576; case DANGER -> 0xffed8790; case PROGRESS -> accent; }, .55f);
+    private static int tint(Content content, int accent) {
+        if (content.tint != 0) return content.tint;
+        return GradientSetting.mix(accent, switch(content.type) { case INFO -> accent; case SUCCESS -> 0xff77d7a1; case WARNING -> 0xffe9c576; case DANGER -> 0xffed8790; case PROGRESS -> accent; }, .55f);
     }
     private static int alpha(int color,float opacity) { return (Math.clamp(Math.round((color>>>24)*opacity),0,255)<<24)|(color&0xffffff); }
 }

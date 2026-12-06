@@ -5,6 +5,7 @@ import com.google.gson.*;
 import com.scrimmy.client.config.*;
 import com.scrimmy.client.module.visual.BlockESPModule;
 import com.scrimmy.client.module.visual.Island;
+import com.scrimmy.client.module.visual.LuckyRoll;
 import com.scrimmy.client.module.basefinding.SoundFinder;
 import com.scrimmy.client.module.basefinding.ActivityLog;
 import com.scrimmy.client.module.basefinding.ChunkFinderV2;
@@ -23,6 +24,7 @@ class ModuleSettingsTest {
             if (module instanceof ChunkFinderV2) assertTrue(module.settings().size() <= 21, module.name());
             else if (module instanceof Island)
                 assertTrue(module.settings().stream().filter(s -> !s.key().startsWith("source:")).count() <= 41, module.name());
+            else if (module instanceof LuckyRoll) assertEquals(8, module.settings().size());
             else if (!(module instanceof SoundFinder) && !(module instanceof ActivityLog))
                 assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : 6), module.name());
             JsonObject values = new JsonObject();
