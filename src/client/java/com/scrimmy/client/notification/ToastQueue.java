@@ -147,7 +147,7 @@ public final class ToastQueue {
         String detail() { return detail; }
         int tint() { return tint; }
         MessageDetails extras() { return extras; }
-        int height() { return style.height() + (extras != null && extras.hint() != null ? 14 : 0); }
+        int height() { return style.height() + (extras != null && extras.hintVisible() ? 14 : 0); }
         public ToastStyle style() { return style; }
         public boolean enabled() { return enabled; }
         public boolean closing() { return closing; }

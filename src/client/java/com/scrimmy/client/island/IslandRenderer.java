@@ -53,9 +53,10 @@ public final class IslandRenderer {
             hint = extras == null || extras.hint() == null ? null : ClientFonts.retain(extras.hint(), false);
             if (reels != null) reels.prepare(fontRevision);
         }
+        boolean hintVisible() { return hint != null && extras.hintVisible(); }
         float detailWidth() {
             if (reels != null) return reels.width();
-            return Math.max(detail.width(), hint == null ? 0 : hint.width());
+            return Math.max(detail.width(), hintVisible() ? hint.width() : 0);
         }
     }
     public IslandRenderer(Island module) {
@@ -135,7 +136,7 @@ public final class IslandRenderer {
                 idleLayout.width(module.display.get().equals("Rotate"),peek));
         float wanted = idleWidth*(1-notice)+messageWidth*notice;
         float w = width.spring(wanted, dt*module.speed.get(), 19, .78);
-        float notificationHeight = expanded ? (current.type == IslandQueue.Type.PROGRESS || current.hint != null ? 62 : 48) : 30;
+        float notificationHeight = expanded ? (current.type == IslandQueue.Type.PROGRESS || current.hintVisible() ? 62 : 48) : 30;
         float idleHeight = peek ? 34+module.idleWidgets.count*17 : 30;
         float h = height.spring(idleHeight*(1-notice)+notificationHeight*notice, dt*module.speed.get(), 19, .8);
         float r = radius.spring(Math.min(h / 2, GlassStyle.radius(GlassStyle.LARGE)), dt*module.speed.get(), 19, .82);
@@ -194,7 +195,10 @@ public final class IslandRenderer {
             else {
                 int detailColor = alpha(GlassStyle.MUTED, opacity * details);
                 content.detail.draw(g, 0, 17, detailColor, viewport);
-                if (content.hint != null) content.hint.draw(g, 0, 31, detailColor, viewport);
+                if (detailColor >>> 24 != 0 && content.hintVisible()) {
+                    content.hint.draw(g, 0, 31, detailColor, viewport);
+                    content.extras.hintShown();
+                }
             }
         }
         g.pose().popMatrix();
