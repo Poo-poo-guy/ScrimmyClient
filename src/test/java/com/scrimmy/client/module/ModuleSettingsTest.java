@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.*;
 import com.scrimmy.client.config.*;
 import com.scrimmy.client.module.visual.BlockESPModule;
+import com.scrimmy.client.module.client.PacketLab;
 import com.scrimmy.client.module.visual.Island;
 import com.scrimmy.client.module.visual.LuckyRoll;
 import com.scrimmy.client.module.basefinding.SoundFinder;
@@ -24,6 +25,7 @@ class ModuleSettingsTest {
             if (module instanceof ChunkFinderV2) assertTrue(module.settings().size() <= 21, module.name());
             else if (module instanceof Island)
                 assertTrue(module.settings().stream().filter(s -> !s.key().startsWith("source:")).count() <= 41, module.name());
+            else if (module instanceof PacketLab) assertEquals(7, module.settings().size());
             else if (module instanceof LuckyRoll) assertEquals(8, module.settings().size());
             else if (!(module instanceof SoundFinder) && !(module instanceof ActivityLog))
                 assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : 6), module.name());
@@ -37,6 +39,16 @@ class ModuleSettingsTest {
             for (int j = 0; j < module.settings().size(); j++)
                 assertEquals(module.settings().get(j).get(), restored.settings().get(j).get(), module.name());
         }
+    }
+    @Test void packetLabNeverResumesARecordingFromConfig() {
+        var module = new PacketLab();
+        assertFalse(module.enabled());
+        var values = new JsonObject();
+        values.addProperty("recording", true);
+        module.beginRestore();
+        module.settings().forEach(setting -> SettingCodec.read(values, setting));
+        module.endRestore();
+        assertEquals(false, module.settings().stream().filter(setting -> setting.key().equals("recording")).findFirst().orElseThrow().get());
     }
     @Test void tracerOriginDefaultsToCrosshairAndRestoresBothModes() {
         BlockESPModule module = new BlockESPModule();
