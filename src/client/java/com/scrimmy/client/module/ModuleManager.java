@@ -1,6 +1,7 @@
 package com.scrimmy.client.module;
 
 import com.scrimmy.client.module.combat.AutoTotem;
+import com.scrimmy.client.module.client.PacketLab;
 import com.scrimmy.client.module.visual.HitParticles;
 import com.scrimmy.client.module.visual.TypingAnimation;
 import com.scrimmy.client.module.visual.BlockESPModule;
@@ -51,6 +52,7 @@ public final class ModuleManager {
         register(new SoundFinder());
         register(new ActivityLog());
         register(new CaveAnalyzer());
+        register(new PacketLab());
     }
     private void register(Module module) {
         module.onToggle((changed, enabled, source) -> toggleListener.changed(changed, enabled, source));

@@ -24,7 +24,17 @@
     "NotificationHudMixin",
     "NotificationScreenMixin",
     "ActivityPacketListenerMixin",
-    "MoveEntityPacketAccessor"
+    "MoveEntityPacketAccessor",
+    "PacketLabDecoderMixin",
+    "PacketLabProcessMixin",
+    "PacketLabBundleMixin",
+    "PacketLabAccessors$ClientConnection",
+    "PacketLabAccessors$EntityEvent",
+    "PacketLabAccessors$RotateHead",
+    "PacketLabAccessors$Camera",
+    "PacketLabAccessors$LookAt",
+    "PacketLabAccessors$VectorWaypoint",
+    "PacketLabAccessors$ChunkWaypoint"
   ],
   "injectors": {
     "defaultRequire": 1

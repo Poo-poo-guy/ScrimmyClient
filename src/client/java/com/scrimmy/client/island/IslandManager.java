@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 public final class IslandManager {
     public static final String DRILL_TRAIL = "DrillTrail", CHUNK_FINDER = "ChunkFinder";
     public static final String ACTIVITY_LOG = "ActivityLog", AUTO_TOTEM = "AutoTotem";
+    public static final String PACKET_LAB = "PacketLab";
     public static final String LUCKY_ROLL = "LuckyRoll", FORTUNE = "Fortune";
     public static final int INFO_PRIORITY = 10, SUCCESS_PRIORITY = 20, WARNING_PRIORITY = 30, CRITICAL_PRIORITY = 40;
     private static volatile Island owner;
