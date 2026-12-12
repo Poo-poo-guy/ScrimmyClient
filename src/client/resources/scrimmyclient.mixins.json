@@ -34,7 +34,12 @@
     "PacketLabAccessors$Camera",
     "PacketLabAccessors$LookAt",
     "PacketLabAccessors$VectorWaypoint",
-    "PacketLabAccessors$ChunkWaypoint"
+    "PacketLabAccessors$ChunkWaypoint",
+    "SeedLabNoiseGeneratorAccess",
+    "SeedLabCarverConfigurationAccess",
+    "SeedLabPredictionAccess",
+    "SeedLabPredictionAccess$Handler",
+    "SeedLabPredictionAccess$VerifiedState"
   ],
   "injectors": {
     "defaultRequire": 1

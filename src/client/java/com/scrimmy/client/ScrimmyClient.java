@@ -51,7 +51,7 @@ public final class ScrimmyClient implements ClientModInitializer {
         if (pressed(client, guiKey) && client.screen == null) client.setScreen(new ClickGui(THEME, MODULES, CONFIG));
         for (Module module : MODULES.all()) {
             int key = module.keybind();
-            if (key >= 0 && key != guiKey && pressed(client, key) && client.screen == null) module.toggle(Module.ToggleSource.KEYBIND);
+            if (key >= 0 && key != guiKey && pressed(client, key) && client.screen == null) module.onKeybindPressed(client);
         }
         MODULES.tick(client);
         com.scrimmy.client.notification.NotificationCenter.tick();

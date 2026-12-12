@@ -54,6 +54,8 @@ public abstract class Module {
     public boolean defaultEnabled() { return defaultEnabled; }
     public void onToggle(ToggleListener listener) { toggleListener = listener; }
     public int keybind() { return keybind; }
+    public String keybindLabel() { return "Key"; }
+    public void onKeybindPressed(Minecraft client) { toggle(ToggleSource.KEYBIND); }
     public void keybind(int key) { if (keybind != key) { keybind = key; onChange.run(); } }
     public void onChange(Runnable callback) {
         onChange = callback;
