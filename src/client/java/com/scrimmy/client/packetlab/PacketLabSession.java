@@ -2,6 +2,7 @@ package com.scrimmy.client.packetlab;
 
 import com.mojang.logging.LogUtils;
 import com.scrimmy.client.mixin.PacketLabAccessors;
+import com.scrimmy.client.util.LocalCsvFiles;
 import io.netty.channel.Channel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
@@ -12,9 +13,7 @@ import org.slf4j.Logger;
 
 import java.lang.ref.WeakReference;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BiConsumer;
@@ -79,8 +78,7 @@ public final class PacketLabSession {
         this.channel = ((PacketLabAccessors.ClientConnection) connection).packetLab$channel();
         this.farDistance = farDistance;
         this.maxBytes = maxBytes;
-        String date = Instant.ofEpochMilli(startMillis).toString().replace(':', '-');
-        this.file = folder.resolve("packet-lab-" + date + "-" + UUID.randomUUID() + ".csv");
+        this.file = LocalCsvFiles.filename(folder, "packet-lab", startMillis);
         this.worker = new Thread(() -> {
             Stop reason = PacketLabCsv.write(this);
             stopAccepting();

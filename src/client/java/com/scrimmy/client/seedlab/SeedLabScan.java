@@ -1,5 +1,7 @@
 package com.scrimmy.client.seedlab;
 
+import com.mojang.logging.LogUtils;
+import com.scrimmy.client.util.LocalCsvFiles;
 import net.minecraft.world.level.block.Block;
 
 import java.io.IOException;
@@ -19,6 +21,7 @@ final class SeedLabScan {
     private final long seed;
     private final Path directory;
     private final long started = System.nanoTime();
+    private final long startedMillis = System.currentTimeMillis();
     private boolean cancelled;
 
     SeedLabScan(long seed, Path directory) {
@@ -30,11 +33,13 @@ final class SeedLabScan {
         cancelled = true;
     }
 
+    record Report(String summary, Path file) {}
+
     /** The executor owns this worker and its cache for the lifetime of the client. */
     static final class Worker {
         private SeedLabTerrain terrain;
 
-        String run(SeedLabScan scan) throws InterruptedException, IOException {
+        Report run(SeedLabScan scan) throws InterruptedException {
             if (terrain == null) terrain = new SeedLabTerrain();
             terrain.useSeed(scan.seed);
             scan.ignoredSurface = terrain.ignoredSurface();
@@ -60,9 +65,17 @@ final class SeedLabScan {
             String surface = chunks == 0 ? "" : String.format(Locale.ROOT, "%.2f", percent(matched, chunks));
             double average = chunks == 0 ? 0 : generationNanos / (chunks * 1e6);
             csv.append(String.format(Locale.ROOT, "summary,,%s,%d,,%.3f,%.1f%n", surface, cavities, average, usedMiB));
-            scan.write(csv);
-            return String.format(Locale.ROOT, "Surface %s  ·  %d cavities  ·  %.2f s",
+            Path file = null;
+            try {
+                file = scan.write(csv);
+            } catch (CancellationException cancelled) {
+                throw cancelled;
+            } catch (IOException | RuntimeException error) {
+                LogUtils.getLogger().warn("SeedLab could not write its CSV report", error);
+            }
+            String summary = String.format(Locale.ROOT, "Surface %s  ·  %d cavities  ·  %.2f s",
                     surface.isEmpty() ? "n/a" : surface + "%", cavities, (System.nanoTime() - scan.started) / 1e9);
+            return new Report(summary, file);
         }
 
         private static double percent(int matches, int chunks) {
@@ -70,13 +83,12 @@ final class SeedLabScan {
         }
     }
 
-    private void write(CharSequence csv) throws IOException {
-        Files.createDirectories(directory);
-        Path temporary = Files.createTempFile(directory, "seed-lab-" + System.currentTimeMillis() + "-", ".tmp");
+    private Path write(CharSequence csv) throws IOException {
+        LocalCsvFiles.createDirectory(directory);
+        Path target = LocalCsvFiles.filename(directory, "seed-lab", startedMillis);
+        Path temporary = Files.createTempFile(directory, "seed-lab-", ".tmp");
         try {
             Files.writeString(temporary, csv);
-            String filename = temporary.getFileName().toString();
-            Path target = directory.resolve(filename.substring(0, filename.length() - 4) + ".csv");
             synchronized (this) {
                 if (cancelled || Thread.currentThread().isInterrupted()) throw new CancellationException();
                 try {
@@ -85,6 +97,7 @@ final class SeedLabScan {
                     Files.move(temporary, target);
                 }
             }
+            return target;
         } finally {
             Files.deleteIfExists(temporary);
         }

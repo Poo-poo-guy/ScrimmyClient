@@ -39,7 +39,8 @@
     "SeedLabCarverConfigurationAccess",
     "SeedLabPredictionAccess",
     "SeedLabPredictionAccess$Handler",
-    "SeedLabPredictionAccess$VerifiedState"
+    "SeedLabPredictionAccess$VerifiedState",
+    "PlatformOpenPathAccess"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -401,7 +401,8 @@ public final class ClickGui extends Screen {
             boolean binding = action == editHudKey && bindingHudEditor;
             String label = action.label();
             if (action == editHudKey) label = binding ? "Press a key (Esc clears)" : label + ": " + keyName(config.hudEditorKey());
-            drawClipped(g, label, x + 6, y + 12, w - 12, binding ? drawnAccent : TEXT);
+            boolean accented = binding || action.key().equals(com.scrimmy.client.seedlab.SeedLab.OPEN_FOLDER_ACTION);
+            drawClipped(g, label, x + 6, y + 12, w - 12, accented ? drawnAccent : TEXT);
             if (hovered && action.key().endsWith("Preset")) {
                 HitParticles hit = modules.find(HitParticles.class);
                 if (hit != null) tooltip = hit.presetStatus();
