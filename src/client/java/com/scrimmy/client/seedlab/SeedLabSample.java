@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -20,14 +21,18 @@ import java.util.BitSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
-record SeedLabSample(ChunkPos pos, int[] surface, BitSet testedBlocks) {
+record SeedLabSample(ChunkPos pos, int[] surface, BitSet blocks) {
     static final int COLUMNS = 16;
     static final int MIN_Y = -64;
     static final int MAX_Y = 319;
-    private static final int Y_STEP = 2;
-    private static final int UNDER_SURFACE = 4;
-    private static final int VERTICAL_SAMPLES = (MAX_Y - MIN_Y + 1) / Y_STEP;
+    static final int WIDTH = 16;
+    static final int HEIGHT = MAX_Y - MIN_Y + 1;
+    private static final Predicate<BlockState> AIR = BlockState::isAir;
+    private static final Predicate<BlockState> SOLID = BlockState::blocksMotion;
+    private static final Predicate<BlockState> NON_AIR = AIR.negate();
+    private static final Predicate<BlockState> NON_SOLID = SOLID.negate();
 
     static Set<Block> surfacePlants(Registry<Block> blocks) {
         var plants = new HashSet<>(Set.of(Blocks.MANGROVE_ROOTS, Blocks.MUDDY_MANGROVE_ROOTS, Blocks.BEE_NEST,
@@ -52,24 +57,66 @@ record SeedLabSample(ChunkPos pos, int[] surface, BitSet testedBlocks) {
                                          Long2ObjectOpenHashMap<?> pending, Set<Block> ignoredSurface, boolean expected) {
         var pos = chunk.getPos();
         var surface = new int[COLUMNS];
-        var testedBlocks = new BitSet(COLUMNS * VERTICAL_SAMPLES);
         var cursor = new BlockPos.MutableBlockPos();
         for (int column = 0; column < COLUMNS; column++) {
-            int x = pos.getBlockX(2 + (column % 4) * 4);
-            int z = pos.getBlockZ(2 + (column / 4) * 4);
+            int blockColumn = sampledColumn(column);
+            int x = pos.getBlockX(blockColumn % WIDTH);
+            int z = pos.getBlockZ(blockColumn / WIDTH);
             // WORLD_SURFACE_WG and WORLD_SURFACE have the same non-air predicate.
             // A pending local break can lower the live heightmap, so start at the world top in that case.
             int top = pending == null && chunk.hasPrimedHeightmap(type) ? chunk.getHeight(type, x, z) : MAX_Y;
             while (top >= MIN_Y && !countsAsSurface(block(chunk, cursor.set(x, top, z), pending), ignoredSurface)) top--;
             surface[column] = top;
-            int limit = expected ? top - UNDER_SURFACE : MAX_Y;
-            for (int y = MIN_Y; y <= limit; y += Y_STEP) {
-                var state = block(chunk, cursor.set(x, y, z), pending);
-                if (expected ? state.blocksMotion() : state.isAir())
-                    testedBlocks.set(column * VERTICAL_SAMPLES + (y - MIN_Y) / Y_STEP);
+        }
+
+        BitSet blocks = captureBlocks(chunk.getSections(), expected ? SOLID : AIR, expected ? NON_SOLID : NON_AIR);
+        if (pending != null) {
+            var entries = pending.long2ObjectEntrySet().fastIterator();
+            while (entries.hasNext()) {
+                var entry = entries.next();
+                long packed = entry.getLongKey();
+                int x = BlockPos.getX(packed) - pos.getMinBlockX();
+                int y = BlockPos.getY(packed);
+                int z = BlockPos.getZ(packed) - pos.getMinBlockZ();
+                if (x >= 0 && x < WIDTH && z >= 0 && z < WIDTH && y >= MIN_Y && y <= MAX_Y) {
+                    var verified = (SeedLabPredictionAccess.VerifiedState) entry.getValue();
+                    blocks.set(index(x, y, z), verified.scrimmy$blockState().isAir());
+                }
             }
         }
-        return new SeedLabSample(pos, surface, testedBlocks);
+        return new SeedLabSample(pos, surface, blocks);
+    }
+
+    private static BitSet captureBlocks(LevelChunkSection[] sections, Predicate<BlockState> predicate,
+                                        Predicate<BlockState> other) {
+        BitSet blocks = new BitSet(WIDTH * WIDTH * HEIGHT);
+        for (int section = 0; section < sections.length; section++) {
+            LevelChunkSection states = sections[section];
+            if (!states.maybeHas(predicate)) continue;
+            boolean uniform = !states.maybeHas(other);
+            int sectionY = section * WIDTH;
+            for (int z = 0; z < WIDTH; z++) {
+                for (int x = 0; x < WIDTH; x++) {
+                    int start = (z * WIDTH + x) * HEIGHT + sectionY;
+                    if (uniform) {
+                        blocks.set(start, start + WIDTH);
+                    } else {
+                        for (int y = 0; y < WIDTH; y++) {
+                            if (predicate.test(states.getBlockState(x, y, z))) blocks.set(start + y);
+                        }
+                    }
+                }
+            }
+        }
+        return blocks;
+    }
+
+    static int sampledColumn(int column) {
+        return (2 + (column / 4) * 4) * WIDTH + 2 + (column % 4) * 4;
+    }
+
+    static int index(int x, int y, int z) {
+        return (z * WIDTH + x) * HEIGHT + y - MIN_Y;
     }
 
     private static BlockState block(ChunkAccess chunk, BlockPos pos, Long2ObjectOpenHashMap<?> pending) {
@@ -90,13 +137,5 @@ record SeedLabSample(ChunkPos pos, int[] surface, BitSet testedBlocks) {
             if (surface[column] == actual.surface[column]) matches++;
         }
         return matches;
-    }
-
-    int cavities(SeedLabSample actual) {
-        int count = 0;
-        for (int index = testedBlocks.nextSetBit(0); index >= 0; index = testedBlocks.nextSetBit(index + 1)) {
-            if (actual.testedBlocks.get(index)) count++;
-        }
-        return count;
     }
 }
