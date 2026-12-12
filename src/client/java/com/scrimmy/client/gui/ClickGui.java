@@ -25,10 +25,13 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.scrimmy.client.gui.GuiStyle.TEXT;
+import static com.scrimmy.client.gui.GuiStyle.eased;
+
 public final class ClickGui extends Screen {
     private static final int HEADER = 30, ROW = 36, SETTING = 34, COLOR = 120;
     private static final String APPEARANCE = "ScrimmyClient+";
-    private static final int TEXT = 0xffe5f1f8, MUTED = 0xff9cb3c2;
+    private static final int MUTED = 0xff9cb3c2;
     private static final int[] PRESETS = {0xff70d6db, 0xffb693ee, 0xfff494a5, 0xffffcf78};
     private final Theme theme;
     private final ModuleManager modules;
@@ -49,6 +52,8 @@ public final class ClickGui extends Screen {
     private final Map<GradientSetting, Integer> gradientSelection = new IdentityHashMap<>();
     private final Map<BlockListSetting, String> blockSelection = new IdentityHashMap<>();
     private BlockListSetting editingBlocks;
+    private SeedSetting editingSeed;
+    private final StringBuilder seedInput = new StringBuilder();
     private String blockInput = "", blockStatus = "Enter ID to add; click x to remove";
     private boolean gradientPosition, scrolling;
     private final float[] hsb = new float[3];
@@ -88,6 +93,7 @@ public final class ClickGui extends Screen {
         updateBlur();
     }
     @Override public void removed() {
+        stopSeedEditing();
         if (draggedPanel != null) draggedPanel.persistPosition();
         blur.close();
         if (previousGameBlur >= 0) minecraft.options.menuBackgroundBlurriness().set(previousGameBlur);
@@ -258,7 +264,7 @@ public final class ClickGui extends Screen {
 
     private void renderKeybind(GuiGraphics g, Module module, int x, int y, int w) {
         rounded(g, x, y + 2, w, 28, 6, 0x55557183);
-        drawClipped(g, bindingModule == module ? "Press a key (Esc clears)" : "Key: " + keyName(module.keybind()), x + 6, y + 11, w - 12, TEXT);
+        drawClipped(g, bindingModule == module ? "Press a key (Esc clears)" : module.keybindLabel() + ": " + keyName(module.keybind()), x + 6, y + 11, w - 12, TEXT);
     }
 
     private void animateSetting(Setting<?> setting) {
@@ -281,6 +287,9 @@ public final class ClickGui extends Screen {
             rounded(g, x, y + 3, w, SETTING - 6, 5, 0x335f7c91);
             drawClipped(g, group.label(), x + 6, y + 12, w - 24, drawnAccent);
             draw(g, group.get() ? "-" : "+", x + w - 15, y + 12, MUTED);
+        } else if (setting instanceof SeedSetting seed) {
+            drawClipped(g, seed.get().isEmpty() ? "Seed unset" : "Seed set", x + 6, y + 12, w - 12,
+                    editingSeed == seed ? drawnAccent : TEXT);
         } else if (setting instanceof ActionSetting action) {
             rounded(g, x, y + 3, w, SETTING - 6, 5, 0x55557183);
             drawClipped(g, action.label(), x + 6, y + 12, w - 12, TEXT);
@@ -392,6 +401,7 @@ public final class ClickGui extends Screen {
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (closing) return true;
         editingBlocks = null;
+        stopSeedEditing();
         float mx = transform.local(event.x()), my = transform.local(event.y());
         Panel p = panelAt(mx, my);
         if (p == null) return false;
@@ -461,7 +471,9 @@ public final class ClickGui extends Screen {
     private void settingClick(Panel p, Setting<?> setting, int x, int y, int w, float mx, float my, int button) {
         if (button != 0) return;
         if (setting instanceof GroupSetting group) group.toggle();
-        else if (setting instanceof ActionSetting action) action.run();
+        else if (setting instanceof SeedSetting seed) {
+            editingSeed = seed; bindingModule = null; bindingGui = false;
+        } else if (setting instanceof ActionSetting action) action.run();
         else if (setting instanceof BooleanSetting bool) bool.toggle();
         else if (setting instanceof ModeSetting mode) {
             int row = (int)(my - y - SETTING) / 20;
@@ -561,7 +573,22 @@ public final class ClickGui extends Screen {
         p.scrollTarget = clamp(p.scrollTarget - (float)vertical * 28, 0, p.maxScroll());
         return true;
     }
+    private void stopSeedEditing() {
+        editingSeed = null;
+        seedInput.setLength(0);
+    }
+
     @Override public boolean keyPressed(KeyEvent event) {
+        if (editingSeed != null) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) stopSeedEditing();
+            else if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
+                editingSeed.set(seedInput.toString());
+                stopSeedEditing();
+            } else if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !seedInput.isEmpty()) {
+                seedInput.setLength(seedInput.offsetByCodePoints(seedInput.length(), -1));
+            } else if (event.isPaste()) seedInput.append(minecraft.keyboardHandler.getClipboard());
+            return true;
+        }
         if (editingBlocks != null) {
             if (event.key() == GLFW.GLFW_KEY_ESCAPE) editingBlocks = null;
             else if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !blockInput.isEmpty()) blockInput = blockInput.substring(0, blockInput.length() - 1);
@@ -588,6 +615,10 @@ public final class ClickGui extends Screen {
         return super.keyPressed(event);
     }
     @Override public boolean charTyped(CharacterEvent event) {
+        if (editingSeed != null) {
+            if (!Character.isISOControl(event.codepoint())) seedInput.appendCodePoint(event.codepoint());
+            return true;
+        }
         if (editingBlocks == null) return super.charTyped(event);
         int code = event.codepoint();
         if (code < 128 && blockInput.length() < 160 && "abcdefghijklmnopqrstuvwxyz0123456789_:./-".indexOf(code) >= 0) blockInput += (char)code;
@@ -654,7 +685,6 @@ public final class ClickGui extends Screen {
         float next = current + (target - current) * response(rate);
         return Math.abs(target - next) < 0.001f ? target : next;
     }
-    private static float eased(float x) { return x * x * (3 - 2 * x); }
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
     private static boolean inside(float x, float y, int left, int top, int width, int height) {
         return x >= left && y >= top && x < left + width && y < top + height;
@@ -674,7 +704,7 @@ public final class ClickGui extends Screen {
     private void draw(GuiGraphics g, String value, int x, int y, int color) {
         g.pose().pushMatrix();
         g.pose().translate(transform.snap(x) - x, transform.snap(y) - y);
-        g.drawString(font, value, x, y, fade(color), false);
+        GuiStyle.drawText(g, font, value, x, y, fade(color));
         g.pose().popMatrix();
     }
     private void drawClipped(GuiGraphics g, String value, int x, int y, int maxWidth, int color) {

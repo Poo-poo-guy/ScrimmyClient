@@ -44,6 +44,8 @@ public abstract class Module {
     public List<Setting<?>> settings() { return settingsView; }
     public boolean enabled() { return enabled; }
     public int keybind() { return keybind; }
+    public String keybindLabel() { return "Key"; }
+    public void onKeybindPressed(Minecraft client) { toggle(); }
     public void keybind(int key) { if (keybind != key) { keybind = key; onChange.run(); } }
     public void onChange(Runnable callback) {
         onChange = callback;

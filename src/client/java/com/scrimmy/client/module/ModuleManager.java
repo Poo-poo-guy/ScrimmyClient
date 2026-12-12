@@ -8,6 +8,7 @@ import com.scrimmy.client.module.visual.LogoutGhosts;
 import com.scrimmy.client.module.visual.Freecam;
 import com.scrimmy.client.module.basefinding.Basefinding;
 import com.scrimmy.client.module.basefinding.DrillTrail;
+import com.scrimmy.client.seedlab.SeedLab;
 import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +35,7 @@ public final class ModuleManager {
         register(new Freecam());
         register(new Basefinding());
         register(new DrillTrail());
+        register(new SeedLab());
     }
     private void register(Module module) {
         modules.add(module);
