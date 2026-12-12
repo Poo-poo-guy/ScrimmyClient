@@ -1,5 +1,6 @@
 package com.scrimmy.client.module.visual;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
@@ -286,7 +287,7 @@ public final class HitParticles extends Module {
             case "Multi-stop gradient" -> gradient.sample(f);
             case "Rainbow" -> Color.HSBtoRGB((float)((p.colorSeed + seconds * RAINBOW_SPEED) % 1), (float) SATURATION, 1);
             case "Random palette" -> palette.get().get(Math.min(palette.get().size() - 1, (int)(p.colorSeed * palette.get().size()))).color();
-            default -> GradientSetting.mix(ScrimmyClient.THEME.accent.get(), 0xfff4faff, f * .75);
+            default -> GradientSetting.mix(GlassStyle.accent(), 0xfff4faff, f * .75);
         };
     }
     private void clear() {

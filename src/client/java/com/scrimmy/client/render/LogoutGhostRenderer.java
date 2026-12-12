@@ -1,5 +1,6 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -43,8 +44,8 @@ public final class LogoutGhostRenderer implements AutoCloseable {
     private static final float HEAD_MIN_SIZE = 16, HEAD_MAX_SIZE = 48, HEAD_DISTANCE_SCALE = 320, HEAD_PREVIEW_DISTANCE = 2.5f;
     private static final float HEAD_SPIN_SPEED = .7f, HEAD_PITCH = .12f, HEAD_GAP = 4;
     private static final float LABEL_MIN_SCALE = .8f, LABEL_MAX_SCALE = 1.25f, LABEL_DISTANCE_SCALE = 32, LABEL_SCREEN_FRACTION = .92f;
-    private static final int LABEL_PADDING = 6, LABEL_LINE_HEIGHT = 11, PANEL_RADIUS = 5, MIN_ALPHA = 8;
-    private static final int PANEL_COLOR = 0xD0192936, PANEL_SHADOW = 0x40000000, PANEL_BORDER_ALPHA = 100;
+    private static final int LABEL_PADDING = 6, LABEL_LINE_HEIGHT = 11, MIN_ALPHA = 8;
+    private final PanelBlur blur = new PanelBlur();
     private static final Supplier<String> PASS_NAME = () -> "Scrimmy LogoutGhosts";
     private static final VertexFormat FORMAT = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION).add("Color", VertexFormatElement.COLOR)
@@ -96,8 +97,8 @@ public final class LogoutGhostRenderer implements AutoCloseable {
             v.status = ghost.status.label + " · " + seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60 + " ago";
             v.detail = distance + " blocks";
             v.position = Math.round(ghost.x) + ", " + Math.round(ghost.y) + ", " + Math.round(ghost.z);
-            v.nameWidth = mc.font.width(v.name); v.statusWidth = mc.font.width(v.status);
-            v.detailWidth = mc.font.width(v.detail); v.positionWidth = mc.font.width(v.position);
+            v.nameWidth = ClientFonts.width(v.name); v.statusWidth = ClientFonts.width(v.status);
+            v.detailWidth = ClientFonts.width(v.detail); v.positionWidth = ClientFonts.width(v.position);
             v.width = Math.max(v.nameWidth, Math.max(v.statusWidth, v.detailWidth));
             if (v.coordinates) v.width = Math.max(v.width, v.positionWidth);
             v.height = LABEL_PADDING * 2 + LABEL_LINE_HEIGHT * (v.coordinates ? 4 : 3);
@@ -206,22 +207,28 @@ public final class LogoutGhostRenderer implements AutoCloseable {
         if (!module.enabled()) return;
         Minecraft mc = Minecraft.getInstance();
         if (!module.inWorld(mc) || mc.options.hideGui || g.guiWidth() != screenWidth || g.guiHeight() != screenHeight) return;
+        if (projectedCount > 0 && LogoutGhosts.SHOW_LABEL && mc.screen == null) blur.capture(mc);
+        else blur.close();
         for (int i = 0; i < projectedCount; i++) {
             Visual v = projected[i];
             if (LogoutGhosts.SHOW_HEAD) g.guiRenderState.submitPicturesInPictureState(v.head);
             if (!LogoutGhosts.SHOW_LABEL) continue;
+            v.nameWidth = ClientFonts.width(v.name); v.statusWidth = ClientFonts.width(v.status);
+            v.detailWidth = ClientFonts.width(v.detail); v.positionWidth = ClientFonts.width(v.position);
+            v.width = Math.max(v.nameWidth, Math.max(v.statusWidth, v.detailWidth));
+            if (v.coordinates) v.width = Math.max(v.width, v.positionWidth);
             float half = (v.width / 2f + LABEL_PADDING) * v.scale;
             float x = Math.max(half, Math.min(screenWidth - half, v.x));
             float y = Math.max(0, Math.min(screenHeight - v.height * v.scale, v.y));
             g.pose().pushMatrix();
             g.pose().translate(x, y); g.pose().scale(v.scale, v.scale);
-            v.panel.draw(g, v.width + LABEL_PADDING * 2, v.height, PANEL_RADIUS,
-                alpha(PANEL_COLOR, v.opacity), alpha((PANEL_BORDER_ALPHA << 24) | (v.color & 0xffffff), v.opacity), alpha(PANEL_SHADOW, v.opacity), viewport);
+            v.panel.surface(g, v.width + LABEL_PADDING * 2, v.height, GlassStyle.radius(GlassStyle.MEDIUM),
+                    v.opacity, viewport, blur.texture());
             int textColor = (Math.min(255, (int)(255 * v.opacity)) << 24) | (v.color & 0xffffff);
-            g.drawString(mc.font, v.name, -v.nameWidth / 2, LABEL_PADDING, textColor, false);
-            g.drawString(mc.font, v.status, -v.statusWidth / 2, LABEL_PADDING + LABEL_LINE_HEIGHT, textColor, false);
-            g.drawString(mc.font, v.detail, -v.detailWidth / 2, LABEL_PADDING + LABEL_LINE_HEIGHT * 2, textColor, false);
-            if (v.coordinates) g.drawString(mc.font, v.position, -v.positionWidth / 2, LABEL_PADDING + LABEL_LINE_HEIGHT * 3, textColor, false);
+            ClientFonts.draw(g, v.name, -ClientFonts.widthExact(v.name) / 2f, LABEL_PADDING, textColor);
+            ClientFonts.draw(g, v.status, -ClientFonts.widthExact(v.status) / 2f, LABEL_PADDING + LABEL_LINE_HEIGHT, alpha(GlassStyle.TEXT, v.opacity));
+            ClientFonts.draw(g, v.detail, -ClientFonts.widthExact(v.detail) / 2f, LABEL_PADDING + LABEL_LINE_HEIGHT * 2, alpha(GlassStyle.MUTED, v.opacity));
+            if (v.coordinates) ClientFonts.draw(g, v.position, -ClientFonts.widthExact(v.position) / 2f, LABEL_PADDING + LABEL_LINE_HEIGHT * 3, alpha(GlassStyle.MUTED, v.opacity));
             g.pose().popMatrix();
         }
     }

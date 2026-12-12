@@ -1,6 +1,7 @@
 package com.scrimmy.client.seedlab;
 
-import com.scrimmy.client.gui.IslandNotice;
+import com.scrimmy.client.ScrimmyClient;
+import com.scrimmy.client.notification.NotificationCenter;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.setting.SeedSetting;
@@ -27,7 +28,6 @@ import java.util.concurrent.TimeUnit;
 public final class SeedLab extends Module {
     private static final int RADIUS = 3;
     private final SeedSetting seed = add(new SeedSetting());
-    private final IslandNotice notice = new IslandNotice("SeedLab");
     private final SeedLabScan.Worker worker = new SeedLabScan.Worker();
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(1), task -> {
@@ -49,7 +49,6 @@ public final class SeedLab extends Module {
     @Override public String keybindLabel() { return "Run check"; }
 
     @Override public void initialize() {
-        notice.initialize("seed_lab");
         ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register((client, level) -> cancel());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> cancel());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
@@ -64,11 +63,11 @@ public final class SeedLab extends Module {
             return;
         var seedValue = seed.seed();
         if (seedValue.isEmpty()) {
-            notice.show(client, "Set a seed first");
+            showNotice("Set a seed first");
             return;
         }
         if (level.getMinY() != SeedLabSample.MIN_Y || level.getMaxY() != SeedLabSample.MAX_Y) {
-            notice.show(client, "Overworld height differs from vanilla");
+            showNotice("Overworld height differs from vanilla");
             return;
         }
 
@@ -96,10 +95,10 @@ public final class SeedLab extends Module {
         }
         if (report.isDone()) {
             try {
-                notice.show(client, report.get());
+                showNotice(report.get());
             } catch (ExecutionException error) {
                 LoggerFactory.getLogger("ScrimmyClient").warn("SeedLab check failed ({})", error.getCause().getClass().getSimpleName());
-                notice.show(client, "SeedLab check failed");
+                showNotice("SeedLab check failed");
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
             } catch (CancellationException ignored) {
@@ -131,7 +130,11 @@ public final class SeedLab extends Module {
             executor.purge();
             clearScan();
         }
-        notice.clear();
+        NotificationCenter.dismiss(this);
+    }
+
+    private void showNotice(String message) {
+        NotificationCenter.message(this, name(), message, 5, ScrimmyClient.THEME.accent.get());
     }
 
     private void clearScan() {

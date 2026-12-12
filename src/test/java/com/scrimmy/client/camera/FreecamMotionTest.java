@@ -11,11 +11,27 @@ class FreecamMotionTest {
         camera.reset(0, 0, 0, 90, 0); camera.move(1, 0, 0, 1);
         assertPosition(camera, -1, 0, 0);
         camera.reset(0, 0, 0, 90, 0); camera.move(0, 1, 0, 1);
-        assertPosition(camera, 0, 0, 1);
+        assertPosition(camera, 0, 0, -1);
         camera.reset(0, 0, 0, 0, -90); camera.move(1, 0, 0, 1);
         assertPosition(camera, 0, 1, 0);
         camera.reset(0, 0, 0, 0, 90); camera.move(1, 0, 0, 1);
         assertPosition(camera, 0, -1, 0);
+    }
+    @Test void leftAndRightMatchCameraViewAtEveryCompassHeadingAndPitch() {
+        FreecamMotion camera = new FreecamMotion();
+        // Facing south, west, north, east: expected world direction of the D key.
+        double[][] rightDirections = {{-1, 0}, {0, -1}, {1, 0}, {0, 1}};
+        for (int heading = 0; heading < 4; heading++) {
+            for (float pitch : new float[]{-90, -45, 0, 45, 90}) {
+                double dx = rightDirections[heading][0], dz = rightDirections[heading][1];
+                camera.reset(0, 0, 0, heading * 90, pitch);
+                camera.move(0, 1, 0, 2); // D
+                assertPosition(camera, dx * 2, 0, dz * 2);
+                camera.reset(0, 0, 0, heading * 90, pitch);
+                camera.move(0, -1, 0, 2); // A
+                assertPosition(camera, -dx * 2, 0, -dz * 2);
+            }
+        }
     }
     @Test void diagonalMovementIsNormalizedAndVerticalKeysRemainWorldAligned() {
         FreecamMotion camera = new FreecamMotion();

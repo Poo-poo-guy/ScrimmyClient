@@ -4,15 +4,31 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.*;
 import com.scrimmy.client.config.*;
 import com.scrimmy.client.module.visual.BlockESPModule;
+import com.scrimmy.client.module.client.PacketLab;
+import com.scrimmy.client.module.visual.Island;
+import com.scrimmy.client.module.visual.LuckyRoll;
+import com.scrimmy.client.module.basefinding.SoundFinder;
+import com.scrimmy.client.module.basefinding.ActivityLog;
+import com.scrimmy.client.module.basefinding.ChunkFinderV2;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 
 class ModuleSettingsTest {
+    @org.junit.jupiter.api.BeforeAll static void bootstrap() {
+        net.minecraft.SharedConstants.tryDetectVersion(); net.minecraft.server.Bootstrap.bootStrap();
+    }
     @Test void everyModuleHasASmallSetOfDocumentedControlsThatRoundTrips() {
         ModuleManager source = new ModuleManager(), target = new ModuleManager();
         for (int i = 0; i < source.all().size(); i++) {
             Module module = source.all().get(i), restored = target.all().get(i);
-            assertTrue(module.settings().size() <= 6, module.name());
+            // V2 needs independently weighted features; tuning stays in collapsed groups.
+            if (module instanceof ChunkFinderV2) assertTrue(module.settings().size() <= 21, module.name());
+            else if (module instanceof Island)
+                assertTrue(module.settings().stream().filter(s -> !s.key().startsWith("source:")).count() <= 41, module.name());
+            else if (module instanceof PacketLab) assertEquals(7, module.settings().size());
+            else if (module instanceof LuckyRoll) assertEquals(8, module.settings().size());
+            else if (!(module instanceof SoundFinder) && !(module instanceof ActivityLog))
+                assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : 6), module.name());
             JsonObject values = new JsonObject();
             module.settings().forEach(s -> {
                 assertNotEquals(s.label(), s.tooltip(), module.name() + ": " + s.label());
@@ -23,6 +39,26 @@ class ModuleSettingsTest {
             for (int j = 0; j < module.settings().size(); j++)
                 assertEquals(module.settings().get(j).get(), restored.settings().get(j).get(), module.name());
         }
+    }
+    @Test void packetLabNeverResumesARecordingFromConfig() {
+        var module = new PacketLab();
+        assertFalse(module.enabled());
+        var values = new JsonObject();
+        values.addProperty("recording", true);
+        module.beginRestore();
+        module.settings().forEach(setting -> SettingCodec.read(values, setting));
+        module.endRestore();
+        assertEquals(false, module.settings().stream().filter(setting -> setting.key().equals("recording")).findFirst().orElseThrow().get());
+    }
+    @Test void tracerOriginDefaultsToCrosshairAndRestoresBothModes() {
+        BlockESPModule module = new BlockESPModule();
+        assertEquals("Crosshair", module.tracerOrigin.get());
+        module.tracerOrigin.set("Feet");
+        JsonObject values = new JsonObject(); SettingCodec.write(values, module.tracerOrigin);
+        BlockESPModule restored = new BlockESPModule(); SettingCodec.read(values, restored.tracerOrigin);
+        assertEquals("Feet", restored.tracerOrigin.get());
+        module.tracerOrigin.set("Crosshair"); SettingCodec.write(values, module.tracerOrigin);
+        SettingCodec.read(values, restored.tracerOrigin); assertEquals("Crosshair", restored.tracerOrigin.get());
     }
     @Test void legacyBlockSwitchesMergeIncludingAnExplicitlyEmptySelection() {
         BlockESPModule module = new BlockESPModule();

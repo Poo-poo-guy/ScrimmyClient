@@ -1,5 +1,8 @@
 package com.scrimmy.client.render;
 
+import com.scrimmy.client.hud.HudLayout;
+
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.basefinding.BaseLikelihood;
 import com.scrimmy.client.module.basefinding.Basefinding;
@@ -46,12 +49,14 @@ public final class ChunkFinderRenderer implements AutoCloseable {
     private float labelResponse = 1;
     private final RoundedRenderer.ReusablePanel toastPanel = new RoundedRenderer.ReusablePanel();
     private String toastText;
-    private int toastWidth;
     private long toastTime;
 
     public ChunkFinderRenderer(Basefinding module) { this.module = module; }
 
+    private HudLayout.Element toastPlacement;
+
     public void initialize() {
+        toastPlacement = HudLayout.register("chunk_finder_toast", "ChunkFinder status", this::toastBounds);
         // Reserve all CPU vertex storage before the first world frame.
         geometry.reserve(MAX_CACHED * 72);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("scrimmyclient", "chunk_finder"),
@@ -60,7 +65,6 @@ public final class ChunkFinderRenderer implements AutoCloseable {
 
     public void toast(String text) {
         toastText = text; toastTime = System.nanoTime();
-        toastWidth = Minecraft.getInstance().font.width(text) + 20;
     }
 
     public void clear() {
@@ -95,9 +99,9 @@ public final class ChunkFinderRenderer implements AutoCloseable {
             v.width = v.depth = 16; v.height = .2f;
             v.score = chunk.score(); v.primary = chunk.primary(); v.wanted = true;
             v.label = v.primary ? "Best estimate" : "Base chance";
-            v.labelWidth = mc.font.width(v.label);
+            v.labelWidth = ClientFonts.width(v.label);
             String score = Math.round(chunk.score()) + "/100";
-            if (!score.equals(v.text)) { v.text = score; v.textWidth = mc.font.width(score); }
+            if (!score.equals(v.text)) { v.text = score; v.textWidth = ClientFonts.width(score); }
         }
         count = 0;
         if (module.active() && module.showGeodes.get()) for (var geode : module.geodes()) {
@@ -149,7 +153,7 @@ public final class ChunkFinderRenderer implements AutoCloseable {
             order[count++] = ((long)Float.floatToRawIntBits((float)dist) << 32) | i;
         }
         Arrays.sort(order, 0, count);
-        int accent = ScrimmyClient.THEME.accent.get() | 0xff000000;
+        int accent = GlassStyle.accent() | 0xff000000;
         for (int j = count - 1; j >= 0; j--) {
             Visual v = visuals[(int)order[j]];
             double distance = Float.intBitsToFloat((int)(order[j] >>> 32));
@@ -187,18 +191,20 @@ public final class ChunkFinderRenderer implements AutoCloseable {
     private void hud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.options.hideGui || mc.level != module.world()) return;
-        drawToast(g, mc);
-        if (labelCount == 0) return;
+        if (labelCount == 0 && toastText == null) return;
         // One shared blur capture for every pill; reuse the client's existing blur and SDF panels.
         if (ScrimmyClient.THEME.blur.get() >= 1 && mc.screen == null)
-            blur.capture(mc, ScrimmyClient.THEME.blur.get().intValue());
+            blur.capture(mc);
         else blur.close();
-        int placed = 0, accent = ScrimmyClient.THEME.accent.get() | 0xff000000;
+        drawToast(g);
+        if (labelCount == 0) return;
+        int placed = 0, accent = GlassStyle.accent() | 0xff000000;
         // Primary is placed first, then nearer secondary labels. No marker is moved off its chunk.
         for (int pass = 0; pass < 2; pass++) for (int i = labelCount - 1; i >= 0; i--) {
             Visual v = projected[i];
             if (v.primary != (pass == 0) || v.labelAlpha < .01) continue;
             float x = (v.screenX + 1) * screenWidth / 2f, y = (1 - v.screenY) * screenHeight / 2f;
+            v.labelWidth = ClientFonts.width(v.label); v.textWidth = ClientFonts.width(v.text);
             int width = Math.max(v.labelWidth, v.textWidth) + 16;
             float half = width * v.labelScale / 2, height = 30 * v.labelScale;
             boolean overlap = false;
@@ -213,32 +219,47 @@ public final class ChunkFinderRenderer implements AutoCloseable {
             labelBounds[b + 2] = x + half; labelBounds[b + 3] = y + height;
             g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(v.labelScale, v.labelScale);
             int scoreColor = GradientSetting.mix(0xff819ab7, accent, v.score / 100);
-            int tint = ScrimmyClient.THEME.glassTint.get();
-            int background = (tint & 0xffffff) | ((int)(ScrimmyClient.THEME.opacity.get() * 255) << 24);
-            v.panel.draw(g, width, 30, Math.min(15, ScrimmyClient.THEME.radius.get().intValue() + 4),
-                    alpha(background, v.labelAlpha),
-                    alpha(accent, v.labelAlpha * (v.primary ? .6 : .25)),
-                    alpha(v.primary ? (accent & 0xffffff) | 0x44000000 : 0x40000000, v.labelAlpha),
-                    screen, blur.texture());
-            g.drawString(mc.font, v.label, -v.labelWidth / 2, 4,
-                    alpha(0xffc4d3e3, v.labelAlpha), false);
-            g.drawString(mc.font, v.text, -v.textWidth / 2, 17, alpha(scoreColor, v.labelAlpha), false);
+            v.panel.surface(g, width, 30, GlassStyle.radius(GlassStyle.MEDIUM), v.labelAlpha, screen, blur.texture());
+            ClientFonts.draw(g, v.label, -ClientFonts.widthExact(v.label) / 2f, 4,
+                    alpha(GlassStyle.MUTED, v.labelAlpha));
+            ClientFonts.draw(g, v.text, -ClientFonts.widthExact(v.text) / 2f, 17, alpha(scoreColor, v.labelAlpha));
             g.pose().popMatrix();
         }
     }
 
-    private void drawToast(GuiGraphics g, Minecraft mc) {
+    private int toastWidth(int sw) {
+        int text = toastText == null ? 0 : ClientFonts.width(toastText);
+        return Math.min(sw - 16, Math.max(text, ClientFonts.width("ChunkFinder")) + 20);
+    }
+
+    private void toastBounds(HudLayout.Bounds bounds, int sw, int sh) {
+        int width = toastWidth(sw);
+        bounds.set(sw - width - 8, 12, width, 34);
+    }
+
+    private void drawToast(GuiGraphics g) {
         if (toastText == null || !module.active() || screen == null) return;
         double age = (System.nanoTime() - toastTime) / 1_000_000_000.0;
         if (age > 5) { toastText = null; return; }
         double opacity = Math.min(1, age / .3) * Math.min(1, (5 - age) / .5);
-        int width = Math.min(toastWidth, screenWidth - 16);
-        float x = screenWidth - width / 2f - 8 + (float)((1 - opacity) * (width + 8));
-        g.pose().pushMatrix(); g.pose().translate(x, 12);
-        toastPanel.draw(g, width, 34, 8, alpha(0xe0152231, opacity),
-                alpha(ScrimmyClient.THEME.accent.get(), opacity * .5), alpha(0x40000000, opacity), screen);
-        g.drawString(mc.font, "Chunk Finder", -width / 2 + 10, 5, alpha(ScrimmyClient.THEME.accent.get(), opacity), false);
-        g.drawString(mc.font, toastText, -width / 2 + 10, 20, alpha(0xffedf6ff, opacity), false);
+        int width = toastWidth(screenWidth);
+        float x = screenWidth - width / 2f - 8, y = 12, scale = 1;
+        float slide = (float) ((1 - opacity) * (width + 8));
+        boolean moved = toastPlacement.customized();
+        if (moved) {
+            var bounds = toastPlacement.place(screenWidth, screenHeight, width, 34);
+            x = Math.min(bounds.x + slide, screenWidth - bounds.width) + bounds.width / 2;
+            y = bounds.y;
+            scale = bounds.scale;
+        } else x += slide;
+        g.pose().pushMatrix(); g.pose().translate(x, y).scale(scale, scale);
+        toastPanel.surface(g, width, 34, GlassStyle.radius(GlassStyle.MEDIUM), opacity, screen, blur.texture());
+        ClientFonts.draw(g, "ChunkFinder", -width / 2f + 10, 5, alpha(GlassStyle.TEXT, opacity));
+        if (moved) {
+            float fit = Math.min(1, Math.max(1, width - 20f) / Math.max(1, ClientFonts.widthExact(toastText)));
+            g.pose().translate(-width / 2f + 10, 20).scale(fit);
+            ClientFonts.draw(g, toastText, 0, 0, alpha(GlassStyle.TEXT, opacity));
+        } else ClientFonts.draw(g, toastText, -width / 2f + 10, 20, alpha(GlassStyle.TEXT, opacity));
         g.pose().popMatrix();
     }
 

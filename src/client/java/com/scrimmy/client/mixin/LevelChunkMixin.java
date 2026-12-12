@@ -3,6 +3,7 @@ package com.scrimmy.client.mixin;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.visual.BlockESPModule;
 import com.scrimmy.client.module.basefinding.Basefinding;
+import com.scrimmy.client.module.basefinding.CaveAnalyzer;
 import com.scrimmy.client.module.basefinding.DrillTrail;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -28,5 +29,9 @@ abstract class LevelChunkMixin {
         DrillTrail drillTrail = ScrimmyClient.MODULES.find(DrillTrail.class);
         if (drillTrail != null && drillTrail.scanner != null)
             drillTrail.scanner.changed(level, pos.getX() >> 4, pos.getZ() >> 4);
+        var v2 = ScrimmyClient.MODULES.find(com.scrimmy.client.module.basefinding.ChunkFinderV2.class);
+        if (v2 != null && v2.enabled()) v2.changed(level, pos.getX() >> 4, pos.getZ() >> 4);
+        CaveAnalyzer caves = ScrimmyClient.MODULES.find(CaveAnalyzer.class);
+        if (caves != null) caves.changed(level, chunk);
     }
 }
