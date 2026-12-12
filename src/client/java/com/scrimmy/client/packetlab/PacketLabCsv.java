@@ -5,14 +5,13 @@ import com.scrimmy.client.packetlab.PacketLabPositions.Reference;
 import com.scrimmy.client.packetlab.PacketLabSession.Marker;
 import com.scrimmy.client.packetlab.PacketLabSession.Sample;
 import com.scrimmy.client.packetlab.PacketLabSession.Stop;
+import com.scrimmy.client.util.LocalCsvFiles;
 import net.minecraft.network.protocol.PacketType;
 
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.Comparator;
@@ -75,9 +74,7 @@ final class PacketLabCsv {
 
     static Stop write(PacketLabSession session) {
         try {
-            Path folder = session.file.getParent();
-            Files.createDirectories(folder);
-            if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) throw new IOException("PacketLab folder is not a directory");
+            LocalCsvFiles.createDirectory(session.file.getParent());
             try (var output = new BufferedOutputStream(Files.newOutputStream(session.file, StandardOpenOption.CREATE_NEW,
                     StandardOpenOption.WRITE), 64 * 1024)) {
                 return new PacketLabCsv(session, output).run();

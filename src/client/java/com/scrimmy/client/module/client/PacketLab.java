@@ -11,6 +11,7 @@ import com.scrimmy.client.setting.BooleanSetting;
 import com.scrimmy.client.setting.KeybindSetting;
 import com.scrimmy.client.setting.NumberSetting;
 import com.scrimmy.client.setting.Setting;
+import com.scrimmy.client.util.LocalCsvFiles;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
@@ -136,14 +137,13 @@ public final class PacketLab extends Module {
     }
 
     private static Path folder(Minecraft client) {
-        return client.gameDirectory.toPath().resolve("scrimmyclient").resolve("packet-lab");
+        return LocalCsvFiles.directory(client.gameDirectory.toPath(), "packet-lab");
     }
 
     private void openFolder() {
         try {
             var path = folder(Minecraft.getInstance());
-            Files.createDirectories(path);
-            if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Invalid PacketLab directory");
+            LocalCsvFiles.createDirectory(path);
             Util.getPlatform().openPath(path.toAbsolutePath());
         } catch (IOException | RuntimeException error) {
             notice("PacketLab folder unavailable", "Could not open the log folder", true);
