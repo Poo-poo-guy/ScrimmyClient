@@ -77,8 +77,6 @@ public final class ClickGui extends Screen {
     private Setting<?> activeSetting;
     private GuiTransform.Track activeTrack;
     private int activeColorChannel = -1;
-    private SeedSetting editingSeed;
-    private final StringBuilder seedInput = new StringBuilder();
     private Module bindingModule;
     private boolean bindingGui, bindingHudEditor;
     private GuiTransform transform;
@@ -140,7 +138,6 @@ public final class ClickGui extends Screen {
     }
 
     @Override public void removed() {
-        stopSeedEditing();
         if (draggedPanel != null) draggedPanel.persistPosition();
         blur.close();
         config.save();
@@ -398,7 +395,8 @@ public final class ClickGui extends Screen {
             drawClipped(g, group.label(), x + 6, y + 12, w - 24, blend(TEXT, drawnAccent, visual.group.value()));
             draw(g, group.get() ? "-" : "+", x + w - 15, y + 12, MUTED);
         } else if (setting instanceof SeedSetting seed) {
-            drawClipped(g, seed.get().isEmpty() ? "Seed unset" : "Seed set", x + 6, y + 12, w - 12, editingSeed == seed ? drawnAccent : TEXT);
+            drawClipped(g, seed.label(), x + 5, y + 4, w - 10, TEXT);
+            drawClipped(g, seed.get().isEmpty() ? "Click to enter seed" : seed.get(), x + 5, y + 19, w - 10, drawnAccent);
         } else if (setting instanceof ActionSetting action) {
             boolean binding = action == editHudKey && bindingHudEditor;
             String label = action.label();
@@ -556,7 +554,6 @@ public final class ClickGui extends Screen {
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (closing) return true;
-        stopSeedEditing();
         editingBlocks = null;
         float mx = localX(event.x()), my = localY(event.y());
         if (sidebar != null) return sidebar.click(mx, my, event.button());
@@ -640,10 +637,8 @@ public final class ClickGui extends Screen {
             if (my >= y + 22 && row >= 0 && row < Math.min(5, rows.size())) ranks.module.sendToDrillTrail(rows.get(row));
         }
         else if (setting instanceof GroupSetting group) group.toggle();
-        else if (setting instanceof SeedSetting seed) {
-            stopSeedEditing();
-            editingSeed = seed; bindingModule = null; bindingGui = false; bindingHudEditor = false; islandText = null;
-        } else if (setting instanceof ActionSetting action) action.run();
+        else if (setting instanceof SeedSetting seed) minecraft.setScreen(new SeedInputScreen(seed, this));
+        else if (setting instanceof ActionSetting action) action.run();
         else if (setting instanceof com.scrimmy.client.island.IslandTextSetting text) { islandText = text; islandInput = text.get(); }
         else if (setting instanceof KeybindSetting key) { bindingSetting = key; }
         else if (setting instanceof BooleanSetting bool) bool.toggle();
@@ -746,22 +741,7 @@ public final class ClickGui extends Screen {
         p.scrollTarget = clamp(p.scrollTarget - (float)vertical * 28, 0, p.maxScroll());
         return true;
     }
-    private void stopSeedEditing() {
-        editingSeed = null;
-        seedInput.setLength(0);
-    }
-
     @Override public boolean keyPressed(KeyEvent event) {
-        if (editingSeed != null) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) stopSeedEditing();
-            else if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
-                editingSeed.set(seedInput.toString());
-                stopSeedEditing();
-            } else if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !seedInput.isEmpty()) {
-                seedInput.setLength(seedInput.offsetByCodePoints(seedInput.length(), -1));
-            } else if (event.isPaste()) seedInput.append(minecraft.keyboardHandler.getClipboard());
-            return true;
-        }
         if (openHudEditor) return true;
         if (bindingHudEditor) {
             config.hudEditorKey(event.key() == GLFW.GLFW_KEY_ESCAPE ? -1 : event.key());
@@ -812,10 +792,6 @@ public final class ClickGui extends Screen {
         return super.keyPressed(event);
     }
     @Override public boolean charTyped(CharacterEvent event) {
-        if (editingSeed != null) {
-            if (!Character.isISOControl(event.codepoint())) seedInput.appendCodePoint(event.codepoint());
-            return true;
-        }
         if (islandText != null) { if (event.codepoint() >= 32 && event.codepoint() < 127 && islandInput.length() < 80) islandInput += (char)event.codepoint(); return true; }
         if (editingBlocks == null) {
             if (sidebar != null && !closing && sidebar.charTyped(event.codepoint())) return true;
