@@ -44,19 +44,29 @@ final class SeedLabScan {
             terrain.useSeed(scan.seed);
             scan.ignoredSurface = terrain.ignoredSurface();
             StringBuilder csv = new StringBuilder("chunk_x,chunk_z,surface_match_percent,cavity_count,"
-                    + "generation_ms,average_generation_ms,jvm_heap_used_mib\n");
+                    + "generation_ms,average_generation_ms,jvm_heap_used_mib,"
+                    + "cavity_min_y,cavity_max_y,shaft_count,shaft_max_height,examples\n");
             int chunks = 0, matched = 0, cavities = 0;
+            int shaftChunks = 0, shafts = 0, shaftMaxHeightTotal = 0;
+            int cavityMinYTotal = 0, cavityMaxYTotal = 0;
             long generationNanos = 0;
             for (var actual = scan.samples.take(); actual != END; actual = scan.samples.take()) {
                 var result = terrain.expected(actual.pos());
                 int chunkMatches = result.sample().surfaceMatches(actual);
-                int chunkCavities = result.sample().cavities(actual);
-                csv.append(String.format(Locale.ROOT, "%d,%d,%.2f,%d,%.3f,,%n",
+                var findings = SeedLabFindings.compare(result.sample(), actual);
+                csv.append(String.format(Locale.ROOT, "%d,%d,%.2f,%d,%.3f,,,%s,%s,%d,%d,%s%n",
                         actual.pos().x, actual.pos().z, percent(chunkMatches, 1),
-                        chunkCavities, result.generationNanos() / 1e6));
+                        findings.cavities(), result.generationNanos() / 1e6,
+                        cavityY(findings.cavities(), findings.cavityMinY()), cavityY(findings.cavities(), findings.cavityMaxY()),
+                        findings.shafts(), findings.shaftMaxHeight(), findings.examples()));
                 chunks++;
                 matched += chunkMatches;
-                cavities += chunkCavities;
+                cavities += findings.cavities();
+                cavityMinYTotal += findings.cavityMinY();
+                cavityMaxYTotal += findings.cavityMaxY();
+                if (findings.shafts() > 0) shaftChunks++;
+                shafts += findings.shafts();
+                shaftMaxHeightTotal += findings.shaftMaxHeight();
                 generationNanos += result.generationNanos();
             }
 
@@ -64,7 +74,9 @@ final class SeedLabScan {
             double usedMiB = (runtime.totalMemory() - runtime.freeMemory()) / 1048576.0;
             String surface = chunks == 0 ? "" : String.format(Locale.ROOT, "%.2f", percent(matched, chunks));
             double average = chunks == 0 ? 0 : generationNanos / (chunks * 1e6);
-            csv.append(String.format(Locale.ROOT, "summary,,%s,%d,,%.3f,%.1f%n", surface, cavities, average, usedMiB));
+            csv.append(String.format(Locale.ROOT, "summary,,%s,%d,,%.3f,%.1f,%s,%s,%d,%d,%n",
+                    surface, cavities, average, usedMiB, cavityY(cavities, cavityMinYTotal),
+                    cavityY(cavities, cavityMaxYTotal), shafts, shaftMaxHeightTotal));
             Path file = null;
             try {
                 file = scan.write(csv);
@@ -73,9 +85,13 @@ final class SeedLabScan {
             } catch (IOException | RuntimeException error) {
                 LogUtils.getLogger().warn("SeedLab could not write its CSV report", error);
             }
-            String summary = String.format(Locale.ROOT, "Surface %s  ·  %d cavities  ·  %.2f s",
-                    surface.isEmpty() ? "n/a" : surface + "%", cavities, (System.nanoTime() - scan.started) / 1e9);
+            String summary = String.format(Locale.ROOT, "Surface %s  ·  %d cavities  ·  Shaft chunks %d  ·  %.2f s",
+                    surface.isEmpty() ? "n/a" : surface + "%", cavities, shaftChunks, (System.nanoTime() - scan.started) / 1e9);
             return new Report(summary, file);
+        }
+
+        private static String cavityY(int cavities, int y) {
+            return cavities == 0 ? "" : Integer.toString(y);
         }
 
         private static double percent(int matches, int chunks) {
