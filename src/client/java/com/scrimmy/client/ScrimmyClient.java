@@ -5,6 +5,7 @@ import com.scrimmy.client.gui.ClickGui;
 import com.scrimmy.client.gui.HudEditorScreen;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.module.ModuleManager;
+import com.scrimmy.client.module.client.RtpMapper;
 import com.scrimmy.client.theme.Theme;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -19,6 +20,7 @@ public final class ScrimmyClient implements ClientModInitializer {
     public static final Theme THEME = new Theme();
     public static final ModuleManager MODULES = new ModuleManager();
     public static final ConfigStore CONFIG = new ConfigStore(THEME, MODULES);
+    private final RtpMapper rtpMapper = MODULES.find(RtpMapper.class);
     private final Map<Integer, Boolean> lastKeys = new HashMap<>();
     private final Set<Integer> sampledKeys = new HashSet<>(), pressedKeys = new HashSet<>();
 
@@ -54,6 +56,8 @@ public final class ScrimmyClient implements ClientModInitializer {
             if (key >= 0 && key != guiKey && pressed(client, key) && client.screen == null) module.onKeybindPressed(client);
         }
         MODULES.tick(client);
+        if (pressed(client, rtpMapper.mapKey()) && client.screen == null && client.level != null)
+            rtpMapper.openMap(client);
         com.scrimmy.client.notification.NotificationCenter.tick();
         com.scrimmy.client.notification.NotificationAudio.flush();
         CONFIG.tick();
