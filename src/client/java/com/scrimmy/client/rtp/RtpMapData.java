@@ -2,7 +2,9 @@ package com.scrimmy.client.rtp;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonWriter;
 import org.slf4j.Logger;
@@ -19,6 +21,7 @@ import java.util.List;
 
 public final class RtpMapData {
     public static final int GRID_SIZE = 9;
+    public static final int DEFAULT_HALF_EXTENT = 225000;
     public static final int REGION_COUNT = GRID_SIZE * GRID_SIZE;
     private static final Logger LOG = LoggerFactory.getLogger("ScrimmyClient/RtpMapper");
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
@@ -38,16 +41,20 @@ public final class RtpMapData {
     }
 
     // Every saved entry belongs to the Overworld. Time is Unix epoch milliseconds.
-    public record Landing(double x, double z, long time, int region) {}
+    public record Landing(double x, double z, long time, int region, String command) {
+        public double distanceFromCenter() { return Math.hypot(x, z); }
+    }
 
     private final Path file;
     private final List<Landing> landings = new ArrayList<>();
     private final List<Landing> view = Collections.unmodifiableList(landings);
     private int revision;
+    private int halfExtent;
     private boolean dirty;
 
-    public RtpMapData(Path file) {
+    public RtpMapData(Path file, int halfExtent) {
         this.file = file;
+        this.halfExtent = halfExtent;
     }
 
     public List<Landing> landings() { return view; }
@@ -56,29 +63,54 @@ public final class RtpMapData {
     public void load() {
         if (!Files.isRegularFile(file)) return;
         List<Landing> loaded = new ArrayList<>();
+        boolean migrated = false;
         try (JsonReader reader = JSON.newJsonReader(Files.newBufferedReader(file))) {
             reader.beginArray();
             while (reader.hasNext()) {
-                Landing landing = JSON.fromJson(reader, Landing.class);
-                if (landing != null && Double.isFinite(landing.x()) && Double.isFinite(landing.z())
-                        && landing.time() > 0 && landing.region() >= 1 && landing.region() <= REGION_COUNT)
-                    loaded.add(landing);
+                JsonObject entry = JSON.fromJson(reader, JsonObject.class);
+                if (entry == null || !entry.has("x") || !entry.has("z") || !entry.has("time")) continue;
+                double x = entry.get("x").getAsDouble(), z = entry.get("z").getAsDouble();
+                long time = entry.get("time").getAsLong();
+                if (!Double.isFinite(x) || !Double.isFinite(z) || time <= 0) continue;
+                var storedCommand = entry.get("command");
+                String command = storedCommand instanceof JsonPrimitive value && value.isString() && !value.getAsString().isBlank()
+                        ? value.getAsString() : RtpCommand.DEFAULT.text();
+                Landing landing = landingAt(x, z, time, command);
+                loaded.add(landing);
+                migrated |= !new JsonPrimitive(landing.region()).equals(entry.get("region"))
+                        || !new JsonPrimitive(command).equals(storedCommand);
             }
             reader.endArray();
-        } catch (IOException | JsonParseException | IllegalStateException e) {
+        } catch (IOException | JsonParseException | IllegalStateException | IllegalArgumentException | UnsupportedOperationException e) {
             LOG.warn("Could not load {}", file, e);
             return;
         }
         landings.clear();
         landings.addAll(loaded);
-        dirty = false;
+        dirty = migrated;
         revision++;
+        save();
     }
 
-    public void add(Landing landing) {
+    private Landing landingAt(double x, double z, long time, String command) {
+        return new Landing(x, z, time, region(x, z, halfExtent), command);
+    }
+
+    public Landing add(double x, double z, long time, String command) {
+        Landing landing = landingAt(x, z, time, command);
         landings.add(landing);
         revision++;
         dirty = true;
+        save();
+        return landing;
+    }
+
+    public void setHalfExtent(int halfExtent) {
+        if (this.halfExtent == halfExtent) return;
+        this.halfExtent = halfExtent;
+        landings.replaceAll(landing -> landingAt(landing.x(), landing.z(), landing.time(), landing.command()));
+        revision++;
+        dirty |= !landings.isEmpty();
         save();
     }
 
@@ -128,6 +160,21 @@ public final class RtpMapData {
         int column = Math.clamp((int) Math.floor((x + halfExtent) / cellWidth), 0, GRID_SIZE - 1);
         int row = Math.clamp((int) Math.floor((z + halfExtent) / cellWidth), 0, GRID_SIZE - 1);
         return row * GRID_SIZE + column + 1;
+    }
+
+    public static void verifyRegionMapping() {
+        checkRegion(0, 0, 41);
+        checkRegion(-224000, -224000, 1);
+        checkRegion(224000, -224000, 9);
+        checkRegion(-224000, 224000, 73);
+        checkRegion(224000, 224000, 81);
+        checkRegion(100000, 100000, 61);
+        checkRegion(125000, 100000, 62);
+    }
+
+    private static void checkRegion(int x, int z, int expected) {
+        int actual = region(x, z, DEFAULT_HALF_EXTENT);
+        if (actual != expected) LOG.error("RTP region check failed at ({}, {}): expected {}, got {}", x, z, expected, actual);
     }
 
     public static Group group(int region) { return REGIONS[region - 1]; }

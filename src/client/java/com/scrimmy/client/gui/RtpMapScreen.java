@@ -58,15 +58,15 @@ public final class RtpMapScreen extends Screen {
     private final int[] displayedCounts = new int[REGION_COUNT];
     private final float[] legendX = new float[GROUPS.length], legendY = new float[GROUPS.length];
     private float[] dotX = new float[0], dotY = new float[0];
-    private int[] dotRegions = new int[0];
     private ScreenRectangle viewport, panel, map, clearButton, confirmButton;
-    private int cellSize, halfExtent, plottedCount, revision = -1, fontRevision = -1;
+    private int cellSize, halfExtent, plottedCount, centerRadius, revision = -1, fontRevision = -1;
+    private int ringSize;
     private int selected = -1, hovered = -1;
     private float opacity, scale = 1;
     private boolean closing, confirming, clearFailed;
-    private RetainedLabel heading, total, selectedDetails, clear, confirm, cancel, question, saveError;
+    private RetainedLabel heading, total, centerStats, selectedDetails, clear, confirm, cancel, question, saveError;
     private RetainedLabel xAxis, zAxis, minX, maxX, minZ, maxZ;
-    private RetainedLabel tooltipCoords, tooltipRegion, tooltipTime;
+    private RetainedLabel tooltipCoords, tooltipRegion, tooltipTime, tooltipCommand, tooltipDistance;
     private int tooltipWidth;
 
     public RtpMapScreen(RtpMapper module, Screen parent) {
@@ -116,7 +116,8 @@ public final class RtpMapScreen extends Screen {
             fontRevision = ClientFonts.revision();
             prepareLabels();
         }
-        if (fontChanged || halfExtent != module.halfExtent() || revision != module.data().revision()) refresh();
+        if (fontChanged || centerRadius != module.centerRadius() || halfExtent != module.halfExtent()
+                || revision != module.data().revision()) refresh();
         updateHover();
     }
 
@@ -154,21 +155,26 @@ public final class RtpMapScreen extends Screen {
         int size = landings.size();
         if (total == null || plottedCount != size) total = ClientFonts.retain("Total landings  " + size, true);
         plottedCount = size;
+        centerRadius = module.centerRadius();
+        double diameter = centerRadius * (double) map.width() / halfExtent;
+        ringSize = diameter <= Math.hypot(map.width(), map.height()) ? Math.max(2, (int) Math.round(diameter)) : 0;
         if (dotX.length < size) {
             int capacity = Math.max(size, Math.max(16, dotX.length * 2));
             dotX = new float[capacity];
             dotY = new float[capacity];
-            dotRegions = new int[capacity];
         }
         dots.reserve(size * 2 + 4);
         Arrays.fill(counts, 0);
+        int inCenter = 0;
         for (int i = 0; i < size; i++) {
             Landing landing = landings.get(i);
             dotX[i] = project(landing.x(), map.left());
             dotY[i] = project(landing.z(), map.top());
-            dotRegions[i] = RtpMapData.region(landing.x(), landing.z(), halfExtent);
-            counts[dotRegions[i] - 1]++;
+            counts[landing.region() - 1]++;
+            if (landing.distanceFromCenter() <= centerRadius) inCenter++;
         }
+        double percent = size == 0 ? 0 : 100.0 * inCenter / size;
+        centerStats = ClientFonts.retain(String.format(Locale.ROOT, "Inside center  %d (%.1f%%)", inCenter, percent), false);
         for (int i = 0; i < REGION_COUNT; i++) {
             if (counters[i] == null || displayedCounts[i] != counts[i]) {
                 counters[i] = ClientFonts.retain(Integer.toString(counts[i]), false);
@@ -211,11 +217,14 @@ public final class RtpMapScreen extends Screen {
         hovered = hit;
         if (hit < 0) return;
         Landing landing = module.data().landings().get(hit);
-        int region = dotRegions[hit];
+        int region = landing.region();
         tooltipCoords = ClientFonts.retain(String.format(Locale.ROOT, "X %.2f   Z %.2f", landing.x(), landing.z()), true);
         tooltipRegion = ClientFonts.retain("Region " + region + " · " + RtpMapData.group(region).label, false);
         tooltipTime = ClientFonts.retain(TIME.format(Instant.ofEpochMilli(landing.time())), false);
-        tooltipWidth = 18 + (int) Math.ceil(Math.max(tooltipCoords.width(), Math.max(tooltipRegion.width(), tooltipTime.width())));
+        tooltipCommand = ClientFonts.retain(landing.command(), false);
+        tooltipDistance = ClientFonts.retain(String.format(Locale.ROOT, "%.0f blocks from (0, 0)", landing.distanceFromCenter()), false);
+        float metadataWidth = Math.max(tooltipTime.width(), Math.max(tooltipCommand.width(), tooltipDistance.width()));
+        tooltipWidth = 18 + (int) Math.ceil(Math.max(metadataWidth, Math.max(tooltipCoords.width(), tooltipRegion.width())));
     }
 
     @Override public void render(GuiGraphics g, int mx, int my, float delta) {
@@ -242,6 +251,12 @@ public final class RtpMapScreen extends Screen {
                 GlassStyle.radius(GlassStyle.LARGE), opacity, blur.texture());
         g.nextStratum();
         grid(g);
+        if (ringSize > 0) {
+            int x = map.left() + (map.width() - ringSize) / 2;
+            int y = map.top() + (map.height() - ringSize) / 2;
+            RoundedRenderer.outline(g, x, y, ringSize, ringSize, ringSize / 2,
+                    fade(0xff000000 | GlassStyle.accent()), mapClips[scaleStep]);
+        }
         g.nextStratum();
         labels(g);
         g.nextStratum();
@@ -270,6 +285,7 @@ public final class RtpMapScreen extends Screen {
         int headerY = panel.top() + 10;
         text(g, heading, panel.left() + 11, headerY, GlassStyle.TEXT);
         text(g, total, panel.right() - 11 - total.width(), headerY, GlassStyle.TEXT);
+        text(g, centerStats, panel.right() - 11 - centerStats.width(), headerY + 12, GlassStyle.MUTED);
         for (int i = 0; i < GROUPS.length; i++) {
             RoundedRenderer.rounded(g, Math.round(legendX[i]), Math.round(legendY[i]) + 2, 6, 6, 3, fade(GROUPS[i].color));
             text(g, legend[i], legendX[i] + 10, legendY[i], GlassStyle.MUTED);
@@ -358,7 +374,7 @@ public final class RtpMapScreen extends Screen {
     }
 
     private void tooltip(GuiGraphics g, int mx, int my) {
-        int w = tooltipWidth, h = 47;
+        int w = tooltipWidth, h = 71;
         int x = Math.clamp(mx + 10, 4, Math.max(4, width - w - 4));
         int y = my + 11 + h < height ? my + 11 : Math.max(4, my - h - 6);
         g.nextStratum();
@@ -366,7 +382,9 @@ public final class RtpMapScreen extends Screen {
         g.nextStratum();
         text(g, tooltipCoords, x + 9, y + 7, GlassStyle.TEXT);
         text(g, tooltipRegion, x + 9, y + 19, GlassStyle.MUTED);
-        text(g, tooltipTime, x + 9, y + 31, GlassStyle.MUTED);
+        text(g, tooltipCommand, x + 9, y + 31, GlassStyle.MUTED);
+        text(g, tooltipDistance, x + 9, y + 43, GlassStyle.MUTED);
+        text(g, tooltipTime, x + 9, y + 55, GlassStyle.MUTED);
     }
 
     private int fade(int color) { return GlassStyle.alpha(color, opacity); }
@@ -394,7 +412,9 @@ public final class RtpMapScreen extends Screen {
             return true;
         }
         if (!contains(map, x, y)) return false;
-        int index = (int) ((y - map.top()) / cellSize) * GRID_SIZE + (int) ((x - map.left()) / cellSize);
+        double blocksPerPixel = 2.0 * halfExtent / map.width();
+        int index = RtpMapData.region((x - map.left()) * blocksPerPixel - halfExtent,
+                (y - map.top()) * blocksPerPixel - halfExtent, halfExtent) - 1;
         selected = selected == index ? -1 : index;
         clearFailed = false;
         updateSelection();
