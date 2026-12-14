@@ -9,6 +9,7 @@ import com.scrimmy.client.setting.GradientSetting;
 import com.scrimmy.client.theme.GlassStyle;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
@@ -39,6 +40,68 @@ public final class RoundedRenderer {
         return shape;
     }
     private RoundedRenderer() {}
+
+    /** Submits many subpixel dots in one render element using the rounded panel shader. */
+    public static final class DotBatch implements GuiElementRenderState {
+        private final Matrix3x2f pose = new Matrix3x2f();
+        private float[] centers = new float[0];
+        private int[] styles = new int[0];
+        private ScreenRectangle clip;
+        private int count;
+
+        public void reserve(int capacity) {
+            if (capacity <= centers.length / 2) return;
+            int size = Math.max(capacity, centers.length);
+            centers = Arrays.copyOf(centers, size * 2);
+            styles = Arrays.copyOf(styles, size * 3);
+        }
+
+        public void begin(GuiGraphics g, ScreenRectangle clip) {
+            count = 0;
+            pose.set(g.pose());
+            this.clip = clip;
+        }
+
+        public void fill(float x, float y, int diameter, int color) { add(x, y, diameter, color, FILL); }
+        public void glow(float x, float y, int diameter, int color) { add(x, y, diameter, color, SHADOW); }
+        public void ring(float x, float y, int diameter, int color) { add(x, y, diameter, color, SELECTION); }
+
+        private void add(float x, float y, int diameter, int color, int kind) {
+            if (color >>> 24 == 0) return;
+            centers[count * 2] = x;
+            centers[count * 2 + 1] = y;
+            styles[count * 3] = diameter;
+            styles[count * 3 + 1] = color;
+            styles[count * 3 + 2] = kind;
+            count++;
+        }
+
+        public void submit(GuiGraphics g) {
+            if (count > 0) g.guiRenderState.submitGuiElement(this);
+        }
+
+        @Override public RenderPipeline pipeline() { return SOLID; }
+        @Override public TextureSetup textureSetup() { return TextureSetup.noTexture(); }
+        @Override public ScreenRectangle scissorArea() { return clip; }
+        @Override public ScreenRectangle bounds() { return clip; }
+
+        @Override public void buildVertices(VertexConsumer vertices) {
+            for (int i = 0; i < count; i++) {
+                int diameter = styles[i * 3], color = styles[i * 3 + 1], kind = styles[i * 3 + 2];
+                float x = centers[i * 2], y = centers[i * 2 + 1];
+                float edge = diameter / 2f + (kind == SHADOW ? GlassStyle.SHADOW_SPREAD : 1);
+                vertex(vertices, x, y, -edge, -edge, diameter, color, kind);
+                vertex(vertices, x, y, -edge, edge, diameter, color, kind);
+                vertex(vertices, x, y, edge, edge, diameter, color, kind);
+                vertex(vertices, x, y, edge, -edge, diameter, color, kind);
+            }
+        }
+
+        private void vertex(VertexConsumer vertices, float x, float y, float dx, float dy, int diameter, int color, int kind) {
+            vertices.addVertexWith2DPose(pose, x + dx, y + dy).setColor(color).setUv(dx, dy)
+                    .setUv1(diameter, diameter).setUv2(diameter * 8, kind);
+        }
+    }
 
     /** Reusable glass-style panel for moving world labels. Its owner keeps one instance per marker. */
     public static final class ReusablePanel {
