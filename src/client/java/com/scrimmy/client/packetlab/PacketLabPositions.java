@@ -7,6 +7,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.resources.Identifier;
@@ -75,6 +76,7 @@ final class PacketLabPositions {
             case ClientboundChunksBiomesPacket p -> {
                 for (var data : p.chunkBiomeData()) chunk("chunk_center", data.pos());
             }
+            case ClientboundCustomPayloadPacket p -> channel(p.payload().type().id());
             case ClientboundDamageEventPacket p -> {
                 entity(p.entityId());
                 if (p.sourceCauseId() != -1) entity(p.sourceCauseId());
@@ -192,6 +194,11 @@ final class PacketLabPositions {
             case ClientboundUpdateMobEffectPacket p -> entity(p.getEntityId());
             default -> { /* Metadata only. */ }
         }
+    }
+
+    private void channel(Identifier id) {
+        reference("channel:" + id, observer.dimension(), null, null, null,
+                Double.NaN, Double.NaN, Double.NaN, false);
     }
 
     private void debugValue(DebugSubscription.Update<?> update) {
