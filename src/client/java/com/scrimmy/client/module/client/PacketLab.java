@@ -29,6 +29,7 @@ public final class PacketLab extends Module {
     private final BooleanSetting recording = add(new BooleanSetting("recording", "Recording", false));
     private final NumberSetting farDistance = add(new NumberSetting("farDistance", "Far distance (blocks)", 160, 1, 4096, 1));
     private final NumberSetting maxSize = add(new NumberSetting("maxLogSize", "Max log size (MB)", 50, 1, 500, 1));
+    private final BooleanSetting outgoing = add(new BooleanSetting("outgoing", "Log outgoing packets", false));
     private final KeybindSetting recordKey = add(new KeybindSetting("recordKey", "Record key"));
     private final KeybindSetting markerKey = add(new KeybindSetting("markerKey", "Marker key"));
 
@@ -36,10 +37,11 @@ public final class PacketLab extends Module {
     private boolean restoring, syncing, recordDown, markerDown;
 
     public PacketLab() {
-        super("PacketLab", "Record incoming packet metadata to a local CSV", Category.CLIENT);
+        super("PacketLab", "Record packet metadata to a local CSV", Category.CLIENT);
         recording.tooltip("Start or stop a local recording while connected to a world.");
         farDistance.tooltip("Distances above this threshold are flagged. Applies to the next recording.");
         maxSize.tooltip("Maximum CSV size in decimal megabytes. Applies to the next recording.");
+        outgoing.tooltip("Also record the type and size of packets your client sends. Contents are never stored. Applies to the next recording.");
         recordKey.tooltip("Toggle recording while playing.");
         markerKey.tooltip("Insert a numbered marker into the current recording.");
         add(new ActionSetting("openFolder", "Open log folder", this::openFolder))
@@ -104,7 +106,7 @@ public final class PacketLab extends Module {
             return;
         }
         session = PacketLabSession.start(client, connection.getConnection(), folder(client), farDistance.get(),
-                maxSize.get().longValue() * 1_000_000L, this::finished);
+                maxSize.get().longValue() * 1_000_000L, outgoing.get(), this::finished);
         notice("PacketLab started", "Recording to disk", false);
     }
 
