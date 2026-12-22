@@ -42,6 +42,8 @@ public final class PacketLabSession {
     record Sample(long time, long observedAt, PacketType<?> type, int bytes, PacketLabPositions.Observer observer,
                   List<PacketLabPositions.Reference> references) implements Event {}
     record Marker(long time, int number) implements Event {}
+    /** Outgoing packet: type and size only, never contents. Kept apart from Event because its producer is Netty. */
+    record Sent(long time, PacketType<?> type, int bytes) {}
 
     private static final class Frame extends WeakReference<Packet<?>> {
         final PacketType<?> type;
@@ -61,6 +63,8 @@ public final class PacketLabSession {
     final long startMillis = System.currentTimeMillis();
     final long startNanos = System.nanoTime();
     final PacketLabRing<Event> output = new PacketLabRing<>(2048);
+    final PacketLabRing<Sent> sent = new PacketLabRing<>(8192);
+    final boolean outgoing;
 
     private final Minecraft client;
     private final Channel channel;
@@ -73,8 +77,9 @@ public final class PacketLabSession {
     private int marker;
 
     private PacketLabSession(Minecraft client, Connection connection, Path folder, double farDistance, long maxBytes,
-                             BiConsumer<PacketLabSession, Stop> finished) {
+                             boolean outgoing, BiConsumer<PacketLabSession, Stop> finished) {
         this.client = client;
+        this.outgoing = outgoing;
         this.channel = ((PacketLabAccessors.ClientConnection) connection).packetLab$channel();
         this.farDistance = farDistance;
         this.maxBytes = maxBytes;
@@ -88,8 +93,8 @@ public final class PacketLabSession {
     }
 
     public static PacketLabSession start(Minecraft client, Connection connection, Path folder, double farDistance,
-                                         long maxBytes, BiConsumer<PacketLabSession, Stop> finished) {
-        var session = new PacketLabSession(client, connection, folder, farDistance, maxBytes, finished);
+                                         long maxBytes, boolean outgoing, BiConsumer<PacketLabSession, Stop> finished) {
+        var session = new PacketLabSession(client, connection, folder, farDistance, maxBytes, outgoing, finished);
         active = session;
         session.worker.start();
         return session;
@@ -111,6 +116,18 @@ public final class PacketLabSession {
         if (source != channel || !recording() || inputFailure != null) return;
         try {
             if (input.full() || !input.offer(new Frame(packet, bytes))) inputFailure = Stop.BACKLOG;
+        } catch (RuntimeException error) {
+            inputFailure = Stop.CAPTURE_ERROR;
+        }
+    }
+
+    /** Called on the Netty thread after a packet is encoded. Records the type and size only. */
+    public void send(Channel source, Packet<?> packet, int bytes) {
+        if (!outgoing || source != channel || !recording() || inputFailure != null) return;
+        try {
+            if (sent.full() || !sent.offer(new Sent(epochMillis(System.nanoTime()), packet.type(), bytes))) {
+                inputFailure = Stop.BACKLOG;
+            }
         } catch (RuntimeException error) {
             inputFailure = Stop.CAPTURE_ERROR;
         }

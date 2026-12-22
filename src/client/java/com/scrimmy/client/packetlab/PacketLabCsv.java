@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.scrimmy.client.packetlab.PacketLabPositions.Reference;
 import com.scrimmy.client.packetlab.PacketLabSession.Marker;
 import com.scrimmy.client.packetlab.PacketLabSession.Sample;
+import com.scrimmy.client.packetlab.PacketLabSession.Sent;
 import com.scrimmy.client.packetlab.PacketLabSession.Stop;
 import com.scrimmy.client.util.LocalCsvFiles;
 import net.minecraft.network.protocol.PacketType;
@@ -37,11 +38,21 @@ final class PacketLabCsv {
     private final PacketLabSession session;
     private final OutputStream output;
     private final Map<PacketType<?>, Totals> totals = new HashMap<>();
+    private final Map<PacketType<?>, SentTotals> sentTotals = new HashMap<>();
     private long written;
     private long reserved = STOP_RESERVE;
 
     private record Example(long time, Reference reference) {}
     private record Signals(boolean farPosition, boolean farEntity, int unloaded, Reference nearest, Reference farthest) {}
+
+    private static final class SentTotals {
+        final String type;
+        long count, bytes;
+
+        SentTotals(PacketType<?> type) {
+            this.type = type.id().toString();
+        }
+    }
 
     private static final class Totals {
         final String type;
@@ -89,7 +100,8 @@ final class PacketLabCsv {
         write(HEADER.getBytes(UTF_8));
         write(row("start", time(session.startMillis), "", "", "", "", "", "", "", "", "", "", "", "", "", "",
                 "far_distance_blocks=" + session.farDistance + " max_file_bytes=" + session.maxBytes
-                        + " sizes=uncompressed_packet_bytes refs=kind;dimension;x;y;z;distance;entity_id;uuid;loaded;carried_position").getBytes(UTF_8));
+                        + " sizes=uncompressed_packet_bytes refs=kind;dimension;x;y;z;distance;entity_id;uuid;loaded;carried_position"
+                        + " outgoing=" + session.outgoing + " (sent rows carry type and size only)").getBytes(UTF_8));
         long nextSummary = session.startNanos + SUMMARY_INTERVAL;
         Stop reason = null;
         while (reason == null) {
@@ -98,6 +110,15 @@ final class PacketLabCsv {
                 var event = session.output.poll();
                 if (event == null) break;
                 if (!event(event)) {
+                    reason = Stop.LIMIT;
+                    break;
+                }
+                batch++;
+            }
+            while (reason == null && batch < 512) {
+                var packet = session.sent.poll();
+                if (packet == null) break;
+                if (!sent(packet)) {
                     reason = Stop.LIMIT;
                     break;
                 }
@@ -115,7 +136,7 @@ final class PacketLabCsv {
             }
             if (batch > 0) output.flush();
             Stop requested = session.finishReason();
-            if (requested != null && session.output.size() == 0) reason = requested;
+            if (requested != null && session.output.size() == 0 && session.sent.size() == 0) reason = requested;
             else if (batch == 0) LockSupport.parkNanos(POLL_INTERVAL);
         }
         session.stopAccepting();
@@ -123,6 +144,10 @@ final class PacketLabCsv {
         for (var entry : totals.values().stream().sorted(Comparator.comparingLong((Totals total) -> total.farPosition)
                 .reversed().thenComparing(total -> total.type)).toList()) {
             write(summaryRow("final", end, entry).getBytes(UTF_8));
+        }
+        for (var entry : sentTotals.values().stream().sorted(Comparator.comparing((SentTotals total) -> total.type)).toList()) {
+            write(row("sent_final", time(end), entry.type, "", "", "", "", "", entry.count, entry.bytes, "", "", "", "", "", "", "")
+                    .getBytes(UTF_8));
         }
         write(row("stop", time(end), "", "", "", "", "", "", "", "", "", "", "", "", "", "", reason.detail).getBytes(UTF_8));
         return reason;
@@ -158,6 +183,23 @@ final class PacketLabCsv {
             totals.put(sample.type(), total);
         }
         total.add(sample, signals);
+        return true;
+    }
+
+    private boolean sent(Sent sample) throws IOException {
+        SentTotals total = sentTotals.get(sample.type());
+        boolean newType = total == null;
+        if (newType) total = new SentTotals(sample.type());
+        byte[] line = row("sent", time(sample.time()), total.type, sample.bytes(), "", "", "", "", "", "", "", "", "", "",
+                "", "", "").getBytes(UTF_8);
+        long extraReserve = newType ? TYPE_RESERVE + total.type.getBytes(UTF_8).length : 0;
+        if (!writeIfFits(line, extraReserve)) return false;
+        if (newType) {
+            reserved += extraReserve;
+            sentTotals.put(sample.type(), total);
+        }
+        total.count++;
+        total.bytes += sample.bytes();
         return true;
     }
 

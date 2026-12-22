@@ -26,6 +26,7 @@
     "ActivityPacketListenerMixin",
     "MoveEntityPacketAccessor",
     "PacketLabDecoderMixin",
+    "PacketLabEncoderMixin",
     "PacketLabProcessMixin",
     "PacketLabBundleMixin",
     "PacketLabAccessors$ClientConnection",
