@@ -5,7 +5,7 @@ import org.joml.Matrix4fc;
 import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
-/** BlockESP-only frame transforms, captured before Minecraft adds bob/hurt to its projection. */
+/** BlockESP frame transforms and a shared snapshot of Minecraft's pre-effects projection. */
 public final class BlockEspCamera {
     private static final Matrix4f WORLD_PROJECTION = new Matrix4f();
     public final Matrix4f projection = new Matrix4f(), view = new Matrix4f(), modelView = new Matrix4f();
@@ -13,6 +13,8 @@ public final class BlockEspCamera {
     public float nearPlane;
 
     public static void captureProjection(Matrix4fc projection) { WORLD_PROJECTION.set(projection); }
+
+    public static Matrix4fc worldProjection() { return WORLD_PROJECTION; }
 
     public void update(Quaternionfc orientation, double cameraX, double cameraY, double cameraZ,
                        double feetX, double feetY, double feetZ, int originX, int originY, int originZ, boolean feet) {

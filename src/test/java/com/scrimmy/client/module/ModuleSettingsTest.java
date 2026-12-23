@@ -72,6 +72,24 @@ class ModuleSettingsTest {
         assertEquals(gold, restored.planet.get());
         assertEquals(restored.rings.defaultValue(), restored.rings.get());
     }
+    @Test void customSkyQualityAndLightOverridesRoundTrip() {
+        CustomSky module = new CustomSky();
+        assertEquals("High", module.quality.get());
+        module.quality.set("Low");
+        JsonObject settings = new JsonObject();
+        SettingCodec.write(settings, module.quality);
+
+        JsonObject light = new JsonObject();
+        light.addProperty("lightAzimuth", 65);
+        light.addProperty("lightElevation", -20);
+        module.extraConfig(light);
+        CustomSky restored = new CustomSky();
+        SettingCodec.read(settings, restored.quality);
+        restored.extraConfig(module.extraConfig());
+        assertEquals("Low", restored.quality.get());
+        assertEquals(65.0, restored.lightAzimuth.get());
+        assertEquals(-20.0, restored.lightElevation.get());
+    }
     @Test void packetLabNeverResumesARecordingFromConfig() {
         var module = new PacketLab();
         assertFalse(module.enabled());
