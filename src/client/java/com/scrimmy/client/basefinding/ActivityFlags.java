@@ -21,11 +21,11 @@ public final class ActivityFlags {
     public enum Mode { EAGER, BALANCED, CAREFUL }
 
     public enum Kind {
-        REDSTONE("redstone changes"),
-        REMOVED("blocks removed"),
-        PLACED("blocks placed"),
-        FLUID("fluid changes"),
-        OTHER("other block changes");
+        REDSTONE("redstone"),
+        REMOVED("removed"),
+        PLACED("placement"),
+        FLUID("fluid"),
+        OTHER("other");
 
         private final String label;
 
@@ -35,8 +35,7 @@ public final class ActivityFlags {
     public record Summary(int chunkX, int chunkZ, int flags, Kind majority) {
         public String label() {
             String count = flags + (flags == 1 ? " flag" : " flags");
-            if (majority == null) return count + ", mixed changes";
-            return count + (flags == 1 ? ", " : ", mostly ") + majority.label;
+            return count + " - " + (majority == null ? "mixed" : majority.label);
         }
     }
 

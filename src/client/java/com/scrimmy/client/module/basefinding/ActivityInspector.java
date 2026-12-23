@@ -6,6 +6,7 @@ import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.render.ActivityInspectorRenderer;
 import com.scrimmy.client.setting.ModeSetting;
+import com.scrimmy.client.setting.NumberSetting;
 import com.scrimmy.client.setting.Setting;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents;
@@ -26,17 +27,19 @@ import java.util.List;
 public final class ActivityInspector extends Module {
     private static final int REFRESH_TICKS = 4;
     public final ModeSetting mode = add(new ModeSetting("mode", "Mode", "Balanced", "Eager", "Balanced", "Careful"));
+    public final NumberSetting plateY = add(new NumberSetting("plateY", "Plate Y", 64, -64, 320, 1));
     private final ActivityFlags flags = new ActivityFlags();
     private ClientLevel world;
     private ActivityInspectorRenderer renderer;
     private List<Plate> plates = List.of();
     private int ticks;
 
-    public record Plate(double x, double z, String label, int labelWidth) {}
+    public record Plate(double x, double z, String label) {}
 
     public ActivityInspector() {
         super("ActivityInspector", "Highlight chunks with recent block changes below Y=0", Category.BASEFINDING);
         mode.tooltip("Eager shows any change. Balanced needs three touching changes. Careful needs three matching changes in a line.");
+        plateY.tooltip("Set the fixed world height of the chunk plates.");
     }
 
     public ClientLevel world() { return world; }
@@ -112,7 +115,7 @@ public final class ActivityInspector extends Module {
                 .limit(ActivityInspectorRenderer.MAX_PLATES)
                 .map(s -> {
                     String label = s.label();
-                    return new Plate(s.chunkX() * 16.0, s.chunkZ() * 16.0, label, mc.font.width(label));
+                    return new Plate(s.chunkX() * 16.0, s.chunkZ() * 16.0, label);
                 })
                 .toList();
     }

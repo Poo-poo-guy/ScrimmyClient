@@ -26,7 +26,7 @@ class ActivityFlagsTest {
         flags.record(new BlockPos(3, -1, 0), REMOVED, 5);
         var summary = flags.summarize(EAGER, 6).getFirst();
         assertEquals(2, summary.flags());
-        assertEquals("2 flags, mixed changes", summary.label());
+        assertEquals("2 flags - mixed", summary.label());
         assertTrue(flags.summarize(BALANCED, 6).isEmpty());
     }
 
