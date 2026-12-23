@@ -2,6 +2,7 @@ package com.scrimmy.client.module.basefinding;
 
 import com.scrimmy.client.basefinding.ActivityFlags;
 import com.scrimmy.client.basefinding.ActivityFlags.Kind;
+import com.scrimmy.client.basefinding.ActivityPlateHistory;
 import com.scrimmy.client.basefinding.NaturalUpdateContext;
 import com.scrimmy.client.basefinding.NaturalUpdateFilter;
 import com.scrimmy.client.module.Category;
@@ -18,26 +19,34 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
-import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 public final class ActivityInspector extends Module {
     private static final int REFRESH_TICKS = 4;
     public final ModeSetting mode = add(new ModeSetting("mode", "Mode", "Balanced", "Eager", "Balanced", "Careful"));
     public final NumberSetting plateY = add(new NumberSetting("plateY", "Plate Y", 64, -64, 320, 1));
     public final BooleanSetting ignoreNatural = add(new BooleanSetting("ignoreNatural", "Ignore natural updates", true));
+    public final ModeSetting plateHold = add(new ModeSetting("plateHold", "Plate hold time",
+            "1 minute", "10 seconds", "30 seconds", "1 minute", "5 minutes", "Until I leave the area"));
+    private final ActivityPlateHistory history = new ActivityPlateHistory();
     private final ActivityFlags flags = new ActivityFlags();
     private final NaturalUpdateContext context = new NaturalUpdateContext();
     private final LongArrayFIFOQueue filtered = new LongArrayFIFOQueue();
@@ -48,12 +57,20 @@ public final class ActivityInspector extends Module {
     private List<Plate> plates = List.of();
     private int ticks;
 
-    public record Plate(double x, double z, String label) {}
+    public record Plate(double x, double z, PlateText title, PlateText age, long fadeAt) {}
+
+    public record PlateText(FormattedCharSequence text, int width) {
+        static PlateText prepare(Font font, Component component) {
+            var text = component.getVisualOrderText();
+            return new PlateText(text, font.width(text));
+        }
+    }
 
     public ActivityInspector() {
         super("ActivityInspector", "Highlight chunks with recent block changes below Y=0", Category.BASEFINDING);
         mode.tooltip("Eager shows any change. Balanced needs three touching changes. Careful needs three matching changes in a line.");
         plateY.tooltip("Set the fixed world height of the chunk plates.");
+        plateHold.tooltip("Keep plates after the last flagged activity, then fade them out.");
         ignoreNatural.tooltip("Skip natural block changes. The F3 overlay shows how many were skipped in the last 10 seconds.");
     }
 
@@ -134,6 +151,7 @@ public final class ActivityInspector extends Module {
     @Override protected void onSettingChanged(Setting<?> setting) {
         if (setting == ignoreNatural) {
             flags.clear();
+            history.clear();
             plates = List.of();
             context.clearPending();
         }
@@ -147,6 +165,7 @@ public final class ActivityInspector extends Module {
         else context.clearPending();
         world = level;
         flags.clear();
+        history.clear();
         filtered.clear();
         debugCount = 0;
         debugLabel = "ActivityInspector | Filtered (10s): 0";
@@ -164,17 +183,21 @@ public final class ActivityInspector extends Module {
         };
         int px = mc.player.chunkPosition().x;
         int pz = mc.player.chunkPosition().z;
-        plates = flags.summarize(sensitivity, System.nanoTime()).stream()
-                .filter(s -> world.hasChunk(s.chunkX(), s.chunkZ()))
-                .sorted(Comparator.comparingLong(s -> {
-                    long dx = (long) s.chunkX() - px, dz = (long) s.chunkZ() - pz;
-                    return dx * dx + dz * dz;
-                }))
-                .limit(ActivityInspectorRenderer.MAX_PLATES)
-                .map(s -> {
-                    String label = s.label();
-                    return new Plate(s.chunkX() * 16.0, s.chunkZ() * 16.0, label);
-                })
-                .toList();
+        long hold = switch (plateHold.get()) {
+            case "10 seconds" -> TimeUnit.SECONDS.toNanos(10);
+            case "30 seconds" -> TimeUnit.SECONDS.toNanos(30);
+            case "5 minutes" -> TimeUnit.MINUTES.toNanos(5);
+            case "Until I leave the area" -> ActivityPlateHistory.UNTIL_LEAVE;
+            default -> TimeUnit.MINUTES.toNanos(1);
+        };
+        long now = System.nanoTime();
+        plates = history.refresh(flags.summarize(sensitivity, now), now, hold, px, pz,
+                        mc.options.getEffectiveRenderDistance(), key -> world.hasChunk(ChunkPos.getX(key), ChunkPos.getZ(key)))
+                .stream().map(display -> {
+                    var summary = display.summary();
+                    var title = PlateText.prepare(mc.font, Component.literal(summary.label()).withStyle(ChatFormatting.BOLD));
+                    var age = display.age().isEmpty() ? null : PlateText.prepare(mc.font, Component.literal(display.age()));
+                    return new Plate(summary.chunkX() * 16.0, summary.chunkZ() * 16.0, title, age, display.fadeAt());
+                }).toList();
     }
 }
