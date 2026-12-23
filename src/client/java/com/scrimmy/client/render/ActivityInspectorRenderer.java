@@ -3,15 +3,18 @@ package com.scrimmy.client.render;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.basefinding.ActivityInspector;
 import com.scrimmy.client.module.basefinding.ActivityInspector.Plate;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
-import org.joml.Vector4f;
 
 public final class ActivityInspectorRenderer implements AutoCloseable {
     public static final int MAX_PLATES = 128;
@@ -20,19 +23,20 @@ public final class ActivityInspectorRenderer implements AutoCloseable {
     private final WorldOverlayRenderer geometry = new WorldOverlayRenderer("Scrimmy ActivityInspector");
     private final Matrix4f projection = new Matrix4f();
     private final FrustumIntersection frustum = new FrustumIntersection();
-    private final Vector4f center = new Vector4f();
-    private final Plate[] projected = new Plate[MAX_PLATES];
-    private final float[] screenX = new float[MAX_PLATES], screenY = new float[MAX_PLATES];
-    private final int[] left = new int[MAX_PLATES], top = new int[MAX_PLATES];
-    private final int[] right = new int[MAX_PLATES], bottom = new int[MAX_PLATES];
+    private final Matrix4f textTransform = new Matrix4f();
+    private final Label[] labels = new Label[MAX_PLATES];
+    private ByteBufferBuilder textVertices;
+    private MultiBufferSource.BufferSource textBuffers;
     private int labelCount;
+
+    private record Label(String text, float x, float y, float z) {}
 
     public ActivityInspectorRenderer(ActivityInspector module) { this.module = module; }
 
     public void initialize() {
         geometry.reserve(MAX_PLATES * 20);
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("scrimmyclient", "activity_inspector"),
-                (graphics, delta) -> drawLabels(graphics));
+        textVertices = new ByteBufferBuilder(16384);
+        textBuffers = MultiBufferSource.immediate(textVertices);
     }
 
     public void clear() {
@@ -53,7 +57,7 @@ public final class ActivityInspectorRenderer implements AutoCloseable {
         projection.set(context.cullProjectionMatrix()).mul(context.viewMatrix());
         frustum.set(projection);
         var camera = context.worldState().cameraRenderState;
-        float y = (float) (mc.player.getY() - 1 - camera.pos.y);
+        float y = (float) (module.plateY.get() - camera.pos.y);
         int accent = ScrimmyClient.THEME.accent.get() & 0xffffff;
         for (Plate plate : module.plates()) {
             float x = (float) (plate.x() - camera.pos.x);
@@ -71,49 +75,34 @@ public final class ActivityInspectorRenderer implements AutoCloseable {
             geometry.line(east, y, south, x, y, south, outline, 1.5f);
             geometry.line(x, y, south, x, y, z, outline, 1.5f);
 
-            center.set(x + CHUNK_WIDTH / 2, y, z + CHUNK_WIDTH / 2, 1);
-            projection.transform(center);
-            if (center.w <= .01f || Math.abs(center.x) >= center.w || Math.abs(center.y) >= center.w) continue;
-            screenX[labelCount] = center.x / center.w;
-            screenY[labelCount] = center.y / center.w;
-            projected[labelCount++] = plate;
+            labels[labelCount++] = new Label(plate.label(), x + CHUNK_WIDTH / 2, y + .02f, z + CHUNK_WIDTH / 2);
         }
     }
 
     public void draw(WorldRenderContext context) {
-        if (visible(Minecraft.getInstance())) geometry.draw(context);
-    }
-
-    private void drawLabels(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (!visible(mc) || mc.options.hideGui) return;
-        int placed = 0;
+        if (!visible(mc)) return;
+        geometry.draw(context);
+        if (mc.options.hideGui || labelCount == 0) return;
+
+        Font font = mc.font;
         for (int i = 0; i < labelCount; i++) {
-            Plate plate = projected[i];
-            int x = Math.round((screenX[i] + 1) * graphics.guiWidth() / 2);
-            int y = Math.round((1 - screenY[i]) * graphics.guiHeight() / 2) - mc.font.lineHeight / 2;
-            int l = x - plate.labelWidth() / 2 - 4, t = y - 3;
-            int r = l + plate.labelWidth() + 8, b = y + mc.font.lineHeight + 3;
-            if (l < 0 || t < 0 || r > graphics.guiWidth() || b > graphics.guiHeight()) continue;
-            boolean overlaps = false;
-            for (int j = 0; j < placed; j++) {
-                if (l < right[j] && r > left[j] && t < bottom[j] && b > top[j]) {
-                    overlaps = true;
-                    break;
-                }
-            }
-            if (overlaps) continue;
-            left[placed] = l;
-            right[placed] = r;
-            top[placed] = t;
-            bottom[placed++] = b;
-            graphics.fill(l, t, r, b, 0xdc101820);
-            graphics.drawString(mc.font, plate.label(), l + 4, y, 0xfff0f6ff, false);
+            Label label = labels[i];
+            Component title = Component.literal(label.text()).withStyle(ChatFormatting.BOLD);
+            FormattedCharSequence text = title.getVisualOrderText();
+            int width = font.width(text);
+            float scale = Math.min(.25f, 14f / Math.max(1, width));
+            textTransform.translation(label.x(), label.y(), label.z())
+                    .rotateX((float) (Math.PI / 2)).scale(scale, scale, 1);
+            font.drawInBatch(text, -width / 2f, -font.lineHeight / 2f, 0xfff0f6ff, true,
+                    textTransform, textBuffers, Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
         }
+        textBuffers.endBatch();
     }
 
     @Override public void close() {
         clear();
         geometry.close();
+        if (textVertices != null) textVertices.close();
     }
 }
