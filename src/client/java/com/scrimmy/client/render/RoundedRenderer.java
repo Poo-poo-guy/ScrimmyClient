@@ -116,8 +116,13 @@ public final class RoundedRenderer {
 
         public void surface(GuiGraphics g, int width, int height, int radius, double opacity, double tintOpacity,
                             ScreenRectangle viewport, TextureSetup texture) {
+            surface(g, width, height, radius, opacity, tintOpacity, 1, viewport, texture);
+        }
+
+        public void surface(GuiGraphics g, int width, int height, int radius, double opacity, double tintOpacity,
+                            float shadowStrength, ScreenRectangle viewport, TextureSetup texture) {
             float alpha = (float) opacity;
-            shadow.update(g, width, height, radius, shadowColor(alpha), SHADOW, viewport, null);
+            shadow.update(g, width, height, radius, shadowColor(alpha * shadowStrength), SHADOW, viewport, null);
             int weight = texture == null ? 0 : ThemeSurfaces.blurWeight(tintOpacity);
             fill.update(g, width, height, radius, GlassStyle.alpha(ThemeSurfaces.tint(), alpha), weight,
                     viewport, weight == 0 ? null : texture);

@@ -112,6 +112,12 @@ public final class ClientFonts {
             for (int i = 0; i < widths.length; i++) width += widths[i] * FAMILIES.get(i).weight.value();
             return width;
         }
+        /** Reserve enough space for every family when the theme cross-fades between fonts. */
+        public float maxWidth() {
+            float width = 0;
+            for (float familyWidth : widths) width = Math.max(width, familyWidth);
+            return width;
+        }
         public void draw(GuiGraphics g, float x, float y, int color, net.minecraft.client.gui.navigation.ScreenRectangle viewport) {
             for (int i = 0; i < text.length; i++) {
                 int alpha = Math.clamp(Math.round((color >>> 24) * FAMILIES.get(i).weight.value()), 0, 255);

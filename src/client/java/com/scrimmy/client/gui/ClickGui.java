@@ -3,6 +3,7 @@ package com.scrimmy.client.gui;
 import com.scrimmy.client.config.ConfigStore;
 import com.scrimmy.client.animation.*;
 import com.scrimmy.client.island.IslandLogo;
+import com.scrimmy.client.module.visual.Island;
 import com.scrimmy.client.render.ClientFonts;
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.theme.ThemeAccent;
@@ -43,6 +44,7 @@ public final class ClickGui extends Screen {
     private static final ThemeAccent.Preset[] COLOR_SWATCHES = ThemeAccent.Preset.values();
     private final Theme theme;
     private final ModuleManager modules;
+    private final Island island;
     private final ConfigStore config;
     private final List<Panel> panels = new ArrayList<>();
     private final float[] rowHeights = new float[Category.values().length];
@@ -96,6 +98,7 @@ public final class ClickGui extends Screen {
     public ClickGui(Theme theme, ModuleManager modules, ConfigStore config) {
         super(Component.literal("Scrimmy Client"));
         this.theme = theme; this.modules = modules; this.config = config;
+        island = modules.find(Island.class);
         scale = theme.guiScale.get().floatValue();
         scaleMotion.snap(scale);
         style = AnimationStyle.get(theme.animation.get());
@@ -836,6 +839,7 @@ public final class ClickGui extends Screen {
         return height;
     }
     private int settingHeight(Setting<?> setting) {
+        if (island != null && !island.settingVisible(setting)) return 0;
         int height = SETTING;
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks)
             height = 22 + Math.max(1, Math.min(5, ranks.module.visible().size())) * 34;

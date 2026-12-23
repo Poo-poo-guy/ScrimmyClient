@@ -26,8 +26,14 @@ class ModuleSettingsTest {
             Module module = source.all().get(i), restored = target.all().get(i);
             // V2 needs independently weighted features; tuning stays in collapsed groups.
             if (module instanceof ChunkFinderV2) assertTrue(module.settings().size() <= 21, module.name());
-            else if (module instanceof Island)
-                assertTrue(module.settings().stream().filter(s -> !s.key().startsWith("source:")).count() <= 41, module.name());
+            else if (module instanceof Island island) {
+                assertTrue(module.settings().stream().filter(island::settingVisible)
+                        .filter(s -> !s.key().startsWith("source:")).count() <= 42, module.name());
+                island.islandStyle.set("Slim");
+                assertTrue(module.settings().stream().filter(island::settingVisible)
+                        .filter(s -> !s.key().startsWith("source:")).count() <= 14, module.name());
+                island.islandStyle.set("Classic");
+            }
             else if (module instanceof CustomSky) {
                 var controlsPerSection = new HashMap<GroupSetting, Integer>();
                 for (var setting : module.settings()) {

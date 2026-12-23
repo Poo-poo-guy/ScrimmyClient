@@ -19,12 +19,37 @@ class IslandSettingsTest {
         source.registerSource("DrillTrail").set(false);
         source.registerSource("LuckyRoll").set(false);
         source.style.set("Solid"); source.idle.set("Always visible"); source.horizontal.set(-22.0); source.screens.set(false);
+        assertEquals("Classic", source.islandStyle.get());
+        assertFalse(source.settingVisible(source.slimHideIdle));
+        int themeAccent = source.slimAccent.get();
+        assertEquals(0, themeAccent >>> 24);
+        source.islandStyle.set("Slim");
+        source.slimHideIdle.set(true);
+        source.slimWidth.set("Compact");
+        source.slimOffset.set(22.0);
+        source.slimAccent.set(0xff77c4a0);
+        source.slimSpeed.set(1.25);
+        source.slimRoundness.set(75.0);
+        source.scale.set(1.5);
+        assertTrue(source.settingVisible(source.slimHideIdle));
+        assertFalse(source.settingVisible(source.style));
+        assertFalse(source.settingVisible(source.widgets[0]));
+        assertTrue(source.settingVisible(source.scale));
+        assertTrue(source.settingVisible(source.registerSource("DrillTrail")));
         JsonObject settings = new JsonObject(); source.settings().forEach(s -> SettingCodec.write(settings,s));
         restored.settings().forEach(s -> SettingCodec.read(settings,s)); restored.extraConfig(source.extraConfig());
         assertFalse(restored.registerSource("DrillTrail").get()); assertTrue(restored.registerSource("New module").get());
         assertFalse(restored.registerSource("LuckyRoll").get());
         assertEquals("Solid",restored.style.get()); assertEquals("Always visible",restored.idle.get());
         assertEquals(-22,restored.horizontal.get()); assertFalse(restored.screens.get());
+        assertEquals("Slim", restored.islandStyle.get());
+        assertTrue(restored.slimHideIdle.get());
+        assertEquals("Compact", restored.slimWidth.get());
+        assertEquals(22.0, restored.slimOffset.get());
+        assertEquals(0xff77c4a0, restored.slimAccent.get());
+        assertEquals(1.25, restored.slimSpeed.get(), .00001);
+        assertEquals(75.0, restored.slimRoundness.get());
+        assertEquals(1.5, restored.scale.get(), .00001);
     }
     @Test void disableClearsPendingWorkAndSourceMuteRemovesActiveMessages() {
         Island module = new Island(); module.enabled(true); long epoch = module.epoch;
