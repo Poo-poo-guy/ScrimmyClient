@@ -32,7 +32,7 @@ public final class ActivityFlags {
         Kind(String label) { this.label = label; }
     }
 
-    public record Summary(int chunkX, int chunkZ, int flags, Kind majority) {
+    public record Summary(int chunkX, int chunkZ, int flags, Kind majority, long lastActivity) {
         public String label() {
             String count = flags + (flags == 1 ? " flag" : " flags");
             return count + " - " + (majority == null ? "mixed" : majority.label);
@@ -55,7 +55,7 @@ public final class ActivityFlags {
         }
         Map<Long, ChunkActivity> chunks = new HashMap<>();
         changes.forEach((pos, change) ->
-                chunks.computeIfAbsent(chunkKey(pos), key -> new ChunkActivity()).count(change.kind));
+                chunks.computeIfAbsent(chunkKey(pos), key -> new ChunkActivity()).count(change));
 
         if (mode == Mode.BALANCED) {
             for (long pos : changes.keySet()) {
@@ -87,7 +87,7 @@ public final class ActivityFlags {
         List<Summary> result = new ArrayList<>();
         chunks.forEach((key, chunk) -> {
             if (mode == Mode.EAGER || chunk.qualifies) {
-                result.add(new Summary(ChunkPos.getX(key), ChunkPos.getZ(key), chunk.total, chunk.majority));
+                result.add(new Summary(ChunkPos.getX(key), ChunkPos.getZ(key), chunk.total, chunk.majority, chunk.lastActivity));
             }
         });
         return result;
@@ -108,8 +108,11 @@ public final class ActivityFlags {
         private int total;
         private Kind majority;
         private boolean qualifies;
+        private long lastActivity = Long.MIN_VALUE;
 
-        void count(Kind kind) {
+        void count(Change change) {
+            Kind kind = change.kind;
+            lastActivity = Math.max(lastActivity, change.time);
             total++;
             if (++counts[kind.ordinal()] > total / 2) {
                 majority = kind;

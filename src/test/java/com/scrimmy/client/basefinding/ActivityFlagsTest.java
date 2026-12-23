@@ -48,8 +48,8 @@ class ActivityFlagsTest {
         for (var mode : ActivityFlags.Mode.values()) {
             var summaries = flags.summarize(mode, 3);
             assertEquals(2, summaries.size());
-            assertTrue(summaries.contains(new ActivityFlags.Summary(-1, 0, 2, REMOVED)));
-            assertTrue(summaries.contains(new ActivityFlags.Summary(0, 0, 1, REMOVED)));
+            assertTrue(summaries.contains(new ActivityFlags.Summary(-1, 0, 2, REMOVED, 1)));
+            assertTrue(summaries.contains(new ActivityFlags.Summary(0, 0, 1, REMOVED, 2)));
         }
     }
 
