@@ -135,6 +135,18 @@ public final class AntiVanishHeadRenderer extends PictureInPictureRenderer<AntiV
             pose.identity().translate(x - displaySize / 2, y - displaySize / 2).scale(displaySize / width);
             scissor = bounds = viewport;
         }
+        public void preview(Identifier texture, float x, float y, float displaySize,
+                            AntiVanishEffect.HeadMotion motion, ScreenRectangle viewport) {
+            this.texture = texture;
+            size = motion.size();
+            distance = motion.distance();
+            yaw = motion.yaw();
+            pitch = motion.pitch();
+            roll = motion.roll();
+            pose.identity().translate(x, y).scale(displaySize / width);
+            scissor = bounds = viewport;
+        }
+
         public Identifier texture() { return texture; }
         public int width() { return width; }
         public int height() { return height; }

@@ -21,9 +21,10 @@ public final class FreecamMotion {
     public void move(int forward, int right, int up, double distance) {
         double yawRadians = Math.toRadians(yaw), pitchRadians = Math.toRadians(pitch);
         double sin = Math.sin(yawRadians), cos = Math.cos(yawRadians), horizontal = Math.cos(pitchRadians);
-        double dx = -sin * horizontal * forward + cos * right;
+        // Minecraft yaw 0 faces south (+Z), so camera-right points west (-X).
+        double dx = -sin * horizontal * forward - cos * right;
         double dy = -Math.sin(pitchRadians) * forward + up;
-        double dz = cos * horizontal * forward + sin * right;
+        double dz = cos * horizontal * forward - sin * right;
         double length = Math.sqrt(dx*dx + dy*dy + dz*dz);
         if (length > 1) { dx /= length; dy /= length; dz /= length; }
         x += dx * distance; y += dy * distance; z += dz * distance;

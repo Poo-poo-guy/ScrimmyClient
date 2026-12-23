@@ -2,6 +2,8 @@ package com.scrimmy.client.module.basefinding;
 
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.basefinding.DrillTrailScanner;
+import com.scrimmy.client.basefinding.DrillTrailIsland;
+import com.scrimmy.client.island.IslandManager;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.render.DrillTrailRenderer;
@@ -25,6 +27,7 @@ public final class DrillTrail extends Module {
     public final BooleanSetting showDirection = add(new BooleanSetting("showDirection", "Show Direction", true));
     public final BooleanSetting nametags = add(new BooleanSetting("nametags", "Nametags", true));
     public final TrailMemory memory = new TrailMemory();
+    private final DrillTrailIsland island = new DrillTrailIsland();
     public DrillTrailScanner scanner;
     public DrillTrailRenderer renderer;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
@@ -33,6 +36,15 @@ public final class DrillTrail extends Module {
     private Future<TunnelNetwork.Network> task;
     private TunnelNetwork.Network network = TunnelNetwork.Network.EMPTY;
     private ClientLevel world;
+    public record DrillTarget(int x, int z) {}
+    private DrillTarget drillTarget;
+
+    /** Local, session-scoped destination. Setting it never toggles or retunes DrillTrail. */
+    public void setDrillTarget(int chunkX, int chunkZ) {
+        drillTarget = new DrillTarget(chunkX, chunkZ);
+    }
+    public DrillTarget drillTarget() { return drillTarget; }
+    public void clearDrillTarget() { drillTarget = null; }
     private boolean dirty = true;
     private int ticks;
 
@@ -73,13 +85,15 @@ public final class DrillTrail extends Module {
     private void session(ClientLevel next) {
         if (next == world) return;
         if (task != null) task.cancel(true); task = null;
-        world = next; memory.clear(); network = TunnelNetwork.Network.EMPTY; dirty = true; ticks = 0;
+        world = next; drillTarget = null; memory.clear(); network = TunnelNetwork.Network.EMPTY; dirty = true; ticks = 0;
+        island.reset();
         if (scanner != null) scanner.reset(next);
         if (renderer != null) renderer.clear();
     }
     @Override protected void onEnable() { if (scanner != null) scanner.reset(world); dirty = true; }
     @Override protected void onDisable() {
         if (task != null) task.cancel(true); task = null;
+        island.discardPending();
         if (scanner != null) scanner.reset(world);
         if (renderer != null) renderer.refresh();
     }
@@ -88,6 +102,7 @@ public final class DrillTrail extends Module {
         if (setting == mode) {
             if (task != null) task.cancel(true);
             task = null; dirty = true; network=TunnelNetwork.Network.EMPTY;
+            island.discardPending();
             if (scanner != null) scanner.reset(world);
             if (renderer != null) renderer.clear();
         }
@@ -100,6 +115,7 @@ public final class DrillTrail extends Module {
         if (mc.level != world) session(mc.level);
         if (world == null || mc.player == null || mc.isPaused()) return;
         ticks++;
+        TunnelNetwork.Network previous = network;
         if (task != null && task.isDone()) {
             try { network = task.get(); }
             catch (CancellationException ignored) { }
@@ -115,6 +131,16 @@ public final class DrillTrail extends Module {
             task = worker.submit(() -> TunnelNetwork.build(snapshot, minimum, smart)); dirty = false;
         }
         if (ticks % VISUAL_INTERVAL_TICKS == 0) renderer.refresh();
+        if (network != previous || island.hasPending()) publishIslandNotices(mc, previous);
+    }
+
+    private void publishIslandNotices(Minecraft mc, TunnelNetwork.Network previous) {
+        long token = IslandManager.deliveryToken(IslandManager.DRILL_TRAIL);
+        if (token < 0) { island.discardPending(); return; }
+        long now = System.nanoTime();
+        double x = mc.player.getX(), y = mc.player.getY() + .9, z = mc.player.getZ(), distance = range.get();
+        if (network != previous) island.update(previous, network, memory, token, now, x, y, z, distance);
+        if (island.hasPending()) island.postNext(token, now, x, y, z, distance);
     }
     public void error(String message, Throwable error) { LoggerFactory.getLogger("ScrimmyClient").error(message, error); }
 }

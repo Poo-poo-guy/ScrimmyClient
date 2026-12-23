@@ -38,10 +38,14 @@ public final class SettingCodec {
                     catch (RuntimeException ignored) { }
                 }
                 s.set(entries);
-            } else if (setting instanceof BooleanSetting s) s.set(value.getAsBoolean());
+            } else if (setting instanceof com.scrimmy.client.island.IslandTextSetting s) s.set(value.getAsString());
+            else if (setting instanceof KeybindSetting s) s.set(value.getAsInt());
+            else if (setting instanceof BooleanSetting s) s.set(value.getAsBoolean());
             else if (setting instanceof GroupSetting s) s.set(value.getAsBoolean());
             else if (setting instanceof NumberSetting s) s.set(value.getAsDouble());
             else if (setting instanceof ModeSetting s) s.set(value.getAsString());
+            else if (setting instanceof SeedSetting s && value instanceof JsonPrimitive text && text.isString())
+                s.set(text.getAsString());
             else if (setting instanceof ColorSetting s) s.set(value.getAsInt());
             else if (setting instanceof MultiSelectSetting s) {
                 List<String> entries = new ArrayList<>(); value.getAsJsonArray().forEach(e -> entries.add(e.getAsString())); s.set(entries);

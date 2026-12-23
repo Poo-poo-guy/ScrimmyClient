@@ -1,10 +1,13 @@
 package com.scrimmy.client.gui;
 
+import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.basefinding.DetectionLog.Detection;
 import com.scrimmy.client.basefinding.GeodeScoring;
 import com.scrimmy.client.module.basefinding.Basefinding;
 import com.scrimmy.client.render.PanelBlur;
+import com.scrimmy.client.render.ClientFonts;
+import com.scrimmy.client.animation.AnimationClock;
 import com.scrimmy.client.render.RoundedRenderer;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -24,13 +27,13 @@ public final class BasefindingLogScreen extends Screen {
     private List<Detection> entries = List.of();
     private EditBox notes;
     private Long selected;
-    private int page, previousBlur = -1;
+    private int page;
+    private final GlassRows rowMotion = new GlassRows(8);
     private float alpha;
-    private long lastFrame = System.nanoTime();
     private boolean updatingNotes;
 
     public BasefindingLogScreen(Basefinding module, Screen parent) {
-        super(Component.literal("Basefinding detection log"));
+        super(Component.literal("ChunkFinder detection log"));
         this.module = module;
         this.parent = parent;
     }
@@ -53,16 +56,11 @@ public final class BasefindingLogScreen extends Screen {
     }
 
     @Override
-    public void added() {
-        previousBlur = minecraft.options.getMenuBackgroundBlurriness();
-        minecraft.options.menuBackgroundBlurriness().set(ScrimmyClient.THEME.blur.get().intValue());
-    }
-
-    @Override
     protected void init() {
+        rowMotion.resize(rows());
         notes =
                 new EditBox(
-                        font,
+                        ClientFonts.widgetFont(),
                         left() + 12,
                         height - 106,
                         Math.max(40, panelWidth() - 24),
@@ -109,36 +107,25 @@ public final class BasefindingLogScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        if (ScrimmyClient.THEME.blur.get() >= 1) blur.capture(minecraft);
-        else blur.close();
-        g.fill(0, 0, width, height, 0x44081018);
+        blur.capture(minecraft);
+        g.fill(0, 0, width, height, GlassStyle.SCRIM);
     }
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float delta) {
-        long now = System.nanoTime();
-        alpha +=
-                (1 - alpha)
-                        * (float)
-                                (1
-                                        - Math.exp(
-                                                -Math.min(.1, (now - lastFrame) / 1_000_000_000.0)
-                                                        * 12));
-        lastFrame = now;
-        int x = left(), w = panelWidth(), accent = ScrimmyClient.THEME.accent.get();
-        if (blur.texture() != null)
-            RoundedRenderer.glass(g, x, 16, w, height - 32, 10, fade(0xffffffff), blur.texture());
-        RoundedRenderer.panel(
-                g, x, 16, w, height - 32, 10, fade(0xe01b2c3a), fade(0x668da9bc), .2f, .5f);
-        text(g, "Basefinding / ChunkFinder log", x + 12, 27, accent);
+        alpha += (1 - alpha) * (float)(1 - Math.exp(-AnimationClock.UI.delta() * 12 * ScrimmyClient.THEME.animationSpeed.get()));
+        int x = left(), w = panelWidth(), accent = GlassStyle.accent();
+        rowMotion.frame(mx, my);
+        RoundedRenderer.surface(g, x, 16, w, height - 32, GlassStyle.radius(GlassStyle.LARGE), alpha, blur.texture());
+        text(g, "ChunkFinder log", x + 12, 27, GlassStyle.TEXT);
         text(
                 g,
                 module.ready()
                         ? entries.size() + " saved locations · select a row to manage it"
-                        : "Join an Overworld and enable Basefinding to load detections",
+                        : "Join an Overworld and enable ChunkFinder to load detections",
                 x + 12,
                 43,
-                0xffa9bdcc);
+                GlassStyle.MUTED);
         g.enableScissor(x + 8, 59, x + w - 8, height - 143);
         for (int i = 0; i < rows(); i++) {
             int index = page * rows() + i;
@@ -146,17 +133,10 @@ public final class BasefindingLogScreen extends Screen {
             Detection d = entries.get(index);
             int y = 61 + i * 32;
             boolean chosen = selected != null && d.key() == selected;
-            RoundedRenderer.panel(
-                    g,
-                    x + 10,
-                    y,
-                    w - 20,
-                    29,
-                    5,
-                    fade(chosen ? 0x8859788d : 0x333e586c),
-                    fade(0x228da9bc),
-                    0,
-                    0);
+            boolean hover = my >= 59 && my < height - 143 && rowMotion.over(x + 10, y, w - 20, 29);
+            int fill = GlassStyle.row(rowMotion.row(i), hover, rowMotion.pressed());
+            if (chosen) fill = GlassStyle.selected(fill);
+            RoundedRenderer.rounded(g, x + 10, y, w - 20, 29, GlassStyle.insidePanel(10), fade(fill));
             String status =
                     d.falsePositive()
                             ? "False positive"
@@ -173,7 +153,7 @@ public final class BasefindingLogScreen extends Screen {
                             + status,
                     x + 17,
                     y + 4,
-                    chosen ? accent : 0xffedf6ff);
+                    chosen ? accent : GlassStyle.TEXT);
             text(
                     g,
                     d.coordinates()
@@ -183,10 +163,10 @@ public final class BasefindingLogScreen extends Screen {
                             + Instant.ofEpochMilli(d.lastSeen()),
                     x + 17,
                     y + 16,
-                    0xffa9bdcc);
+                    GlassStyle.MUTED);
         }
         g.disableScissor();
-        text(g, "Notes for selected location", x + 12, height - 120, 0xffa9bdcc);
+        text(g, "Notes for selected location", x + 12, height - 120, GlassStyle.MUTED);
         button(g, "Copy coords", 0, height - 78, mx, my);
         button(g, "Clear one", 1, height - 78, mx, my);
         button(g, "Checked", 2, height - 78, mx, my);
@@ -195,7 +175,7 @@ public final class BasefindingLogScreen extends Screen {
         button(g, "Export", 1, height - 49, mx, my);
         button(g, "Previous", 2, height - 49, mx, my);
         button(g, "Next", 3, height - 49, mx, my);
-        text(g, "Page " + (page + 1) + " · Esc to return", x + w - 160, 27, 0xffa9bdcc);
+        text(g, "Page " + (page + 1) + " · Esc to return", x + w - 160, 27, GlassStyle.MUTED);
         super.render(g, mx, my, delta);
     }
 
@@ -210,15 +190,15 @@ public final class BasefindingLogScreen extends Screen {
     private void button(GuiGraphics g, String label, int column, int y, int mx, int my) {
         int x = buttonX(column), w = buttonWidth();
         boolean hovered = mx >= x && mx < x + w && my >= y && my < y + 23;
-        RoundedRenderer.panel(
-                g, x, y, w, 23, 5, fade(hovered ? 0x99648395 : 0x55557183), fade(0x338da9bc), 0, 0);
+        RoundedRenderer.rounded(g, x, y, w, 23, GlassStyle.insidePanel(12),
+                fade(GlassStyle.row(rowMotion.nextButton(), hovered, rowMotion.pressed())));
         g.enableScissor(x + 3, y, x + w - 3, y + 23);
-        text(g, label, x + 6, y + 8, 0xffedf6ff);
+        text(g, label, x + 6, y + 8, GlassStyle.TEXT);
         g.disableScissor();
     }
 
     private void text(GuiGraphics g, String text, int x, int y, int color) {
-        g.drawString(font, text, x, y, fade(color), false);
+        ClientFonts.draw(g, text, x, y, fade(GlassStyle.readableText(color)));
     }
 
     private int fade(int color) {
@@ -292,6 +272,5 @@ public final class BasefindingLogScreen extends Screen {
     @Override
     public void removed() {
         blur.close();
-        if (previousBlur >= 0) minecraft.options.menuBackgroundBlurriness().set(previousBlur);
     }
 }
