@@ -33,6 +33,7 @@
     "PacketLabProcessMixin",
     "PacketLabBundleMixin",
     "PacketLabAccessors$ClientConnection",
+    "PacketLabAccessors$ChunkData",
     "PacketLabAccessors$EntityEvent",
     "PacketLabAccessors$RotateHead",
     "PacketLabAccessors$Camera",
