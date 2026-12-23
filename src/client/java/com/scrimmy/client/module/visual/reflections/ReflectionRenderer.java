@@ -11,6 +11,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.logging.LogUtils;
 import com.scrimmy.client.module.visual.CustomSky;
 import com.scrimmy.client.render.AuroraLayer;
 import net.minecraft.client.renderer.GameRenderer;
@@ -19,19 +20,21 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.slf4j.Logger;
 
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 
 final class ReflectionRenderer implements AutoCloseable {
+    private static final Logger LOG = LogUtils.getLogger();
     private static final String CONFIG = "ReflectionConfig";
     private static final int UNIFORM_BYTES = (3 * 16 + 5 * 4) * Float.BYTES;
     private static final Supplier<String> TRACE_LABEL = () -> "Scrimmy Reflections trace";
     private static final Supplier<String> COMPOSITE_LABEL = () -> "Scrimmy Reflections composite";
     private static final RenderPipeline TRACE = pipeline("reflections_trace").build();
-    private static final RenderPipeline TRACE_AURORA = pipeline("reflections_trace")
-            .withLocation(Identifier.fromNamespaceAndPath("scrimmyclient", "pipeline/reflections_trace_aurora"))
-            .withShaderDefine("REFLECT_AURORA").withUniform(AuroraLayer.UNIFORM, UniformType.UNIFORM_BUFFER).build();
+    private static final RenderPipeline TRACE_CUSTOM_SKY = pipeline("reflections_trace")
+            .withLocation(Identifier.fromNamespaceAndPath("scrimmyclient", "pipeline/reflections_trace_custom_sky"))
+            .withShaderDefine("REFLECT_CUSTOM_SKY").withUniform(AuroraLayer.UNIFORM, UniformType.UNIFORM_BUFFER).build();
     private static final RenderPipeline COMPOSITE = pipeline("reflections_composite").withSampler("Reflection").build();
 
     private enum Quality {
@@ -61,6 +64,7 @@ final class ReflectionRenderer implements AutoCloseable {
     private MappableRingBuffer uniforms;
     private TextureTarget original;
     private TextureTarget reflection;
+    private boolean customSkyTraceFailed;
 
     private static RenderPipeline.Builder pipeline(String name) {
         return RenderPipeline.builder()
@@ -86,6 +90,7 @@ final class ReflectionRenderer implements AutoCloseable {
         if (level == null) return;
         var pos = camera.position();
         int sky = camera.attributeProbe().getValue(EnvironmentAttributes.SKY_COLOR, partialTick);
+        var customSky = CustomSky.current().aurora;
         var encoder = RenderSystem.getDevice().createCommandEncoder();
         var buffer = uniforms.currentBuffer();
         try (var mapped = encoder.mapBuffer(buffer, false, true)) {
@@ -103,10 +108,10 @@ final class ReflectionRenderer implements AutoCloseable {
             data.putFloat(level.getRainLevel(partialTick)).putFloat(settings.ripples.get() ? 1f : 0f)
                     .putFloat(settings.skyTint.get() ? 1f : 0f).putFloat(0f);
             data.putFloat(((sky >>> 16) & 255) / 255f).putFloat(((sky >>> 8) & 255) / 255f)
-                    .putFloat((sky & 255) / 255f).putFloat(0f);
+                    .putFloat((sky & 255) / 255f).putFloat(customSky.skyActive() ? 1f : 0f);
         }
 
-        trace(encoder, main, buffer, CustomSky.current().aurora.frameUniforms());
+        trace(encoder, main, buffer, customSky.frameUniforms());
         encoder.copyTextureToTexture(main.getColorTexture(), original.getColorTexture(),
                 0, 0, 0, 0, 0, main.width, main.height);
         composite(encoder, main, buffer);
@@ -136,17 +141,29 @@ final class ReflectionRenderer implements AutoCloseable {
         }
     }
 
-    private void trace(CommandEncoder encoder, RenderTarget main, GpuBuffer buffer, GpuBuffer aurora) {
-        boolean reflectAurora = aurora != null && RenderSystem.getDevice().precompilePipeline(TRACE_AURORA).isValid();
+    private void trace(CommandEncoder encoder, RenderTarget main, GpuBuffer buffer, GpuBuffer sky) {
+        boolean reflectSky = sky != null && customSkyTraceReady();
         var samplers = RenderSystem.getSamplerCache();
         try (var pass = encoder.createRenderPass(TRACE_LABEL, reflection.getColorTextureView(), OptionalInt.empty())) {
-            pass.setPipeline(reflectAurora ? TRACE_AURORA : TRACE);
-            if (reflectAurora) pass.setUniform(AuroraLayer.UNIFORM, aurora);
+            pass.setPipeline(reflectSky ? TRACE_CUSTOM_SKY : TRACE);
+            if (reflectSky) pass.setUniform(AuroraLayer.UNIFORM, sky);
             pass.setUniform(CONFIG, buffer);
             pass.bindTexture("SceneColor", main.getColorTextureView(), samplers.getClampToEdge(FilterMode.LINEAR));
             pass.bindTexture("SceneDepth", main.getDepthTextureView(), samplers.getClampToEdge(FilterMode.NEAREST));
             pass.draw(0, 3);
         }
+    }
+
+    private boolean customSkyTraceReady() {
+        if (customSkyTraceFailed) return false;
+        try {
+            if (RenderSystem.getDevice().precompilePipeline(TRACE_CUSTOM_SKY).isValid()) return true;
+            LOG.warn("CustomSky reflection sampling is unavailable. Reflections will use the black sky fallback.");
+        } catch (RuntimeException error) {
+            LOG.warn("CustomSky reflection sampling is unavailable. Reflections will use the black sky fallback.", error);
+        }
+        customSkyTraceFailed = true;
+        return false;
     }
 
     private void composite(CommandEncoder encoder, RenderTarget main, GpuBuffer buffer) {

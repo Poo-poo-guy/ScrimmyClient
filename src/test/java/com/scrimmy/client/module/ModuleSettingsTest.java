@@ -35,7 +35,10 @@ class ModuleSettingsTest {
                         .filter(s -> !s.key().startsWith("source:")).count() <= 14, module.name());
                 island.islandStyle.set("Classic");
             }
-            else if (module instanceof CustomSky || module instanceof Reflections) {
+            else if (module instanceof CustomSky) {
+                assertEquals(List.of("Sky", "Planet", "Aurora"), module.settings().stream()
+                        .filter(GroupSetting.class::isInstance).map(s -> s.label()).toList());
+            } else if (module instanceof Reflections) {
                 var controlsPerSection = new HashMap<GroupSetting, Integer>();
                 for (var setting : module.settings()) {
                     if (!(setting instanceof GroupSetting))
@@ -82,7 +85,7 @@ class ModuleSettingsTest {
     @Test void auroraKeepsItsOwnToggleAndCustomPaletteOnRestore() {
         CustomSky module = new CustomSky();
         assertTrue(module.showPlanet.get());
-        assertFalse(module.aurora.enabled.get());
+        assertTrue(module.aurora.enabled.get());
         assertEquals("Medium", module.aurora.quality.get());
         assertEquals(module.settings().size(), module.settings().stream().map(s -> s.key()).distinct().count());
         assertFalse(module.aurora.settingVisible(module.aurora.base));
@@ -102,6 +105,31 @@ class ModuleSettingsTest {
         assertTrue(restored.aurora.enabled.get());
         assertTrue(restored.aurora.settingVisible(restored.aurora.base));
         assertEquals(0xffcc88dd, restored.aurora.base.get());
+    }
+    @Test void customSkyMigratesBothGenerationsOfStarSettings() {
+        JsonObject legacy = JsonParser.parseString("""
+                {"density":0.4,"auroraDensity":72,"auroraStars":false,"auroraMeteors":true,
+                 "auroraFrequency":8,"auroraDetail":30,"auroraAlways":true,"otherDimensions":true,"showPlanet":false}
+                """).getAsJsonObject();
+        var values = ModuleSettings.migrate("CustomSky", legacy);
+        assertEquals(72, values.get("skyStarDensity").getAsInt());
+        CustomSky restored = new CustomSky();
+        restored.beginRestore();
+        restored.settings().forEach(s -> SettingCodec.read(values, s));
+        restored.endRestore();
+        assertFalse(restored.showPlanet.get());
+        assertFalse(restored.aurora.stars.get());
+        assertTrue(restored.aurora.meteors.get());
+        assertEquals(8.0, restored.aurora.frequency.get());
+        assertEquals(30.0, restored.aurora.legacyDetail.get());
+        assertFalse(restored.aurora.settingVisible(restored.aurora.legacyDetail));
+        assertTrue(restored.settings().stream().noneMatch(s -> s.key().equals("auroraAlways") || s.key().equals("otherDimensions")));
+
+        legacy.remove("auroraDensity");
+        assertEquals(40, ModuleSettings.migrate("CustomSky", legacy).get("skyStarDensity").getAsInt());
+        legacy.addProperty("skyStarDensity", 90);
+        assertEquals(90, ModuleSettings.migrate("CustomSky", legacy).get("skyStarDensity").getAsInt());
+        assertFalse(ModuleSettings.migrate("Reflections", legacy).has("skyStars"));
     }
     @Test void customSkyQualityAndLightOverridesRoundTrip() {
         CustomSky module = new CustomSky();
