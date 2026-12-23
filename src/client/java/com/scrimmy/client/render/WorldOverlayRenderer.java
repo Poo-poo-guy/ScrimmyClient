@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.joml.FrustumIntersection;
@@ -49,7 +50,7 @@ public final class WorldOverlayRenderer implements AutoCloseable {
         bytes = MemoryUtil.memAlloc(Math.max(65536, Integer.highestOneBit(required - 1) << 1)).order(ByteOrder.nativeOrder());
     }
     public void clear() { vertices = 0; if (bytes != null) bytes.clear(); }
-    public void begin(Matrix4f view) { clear(); this.view.set(view); }
+    public void begin(Matrix4fc view) { clear(); this.view.set(view); }
     public void line(float ax, float ay, float az, float bx, float by, float bz, int color, float width) {
         float za = view.m02() * ax + view.m12() * ay + view.m22() * az + view.m32();
         float zb = view.m02() * bx + view.m12() * by + view.m22() * bz + view.m32();
