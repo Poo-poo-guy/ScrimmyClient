@@ -45,6 +45,11 @@ public final class HudEditorScreen extends Screen {
         super(Component.literal("Edit HUD"));
         this.config = config;
         HudLayout.Element[] elements = HudLayout.elements();
+        if (IslandHud.usesSlim()) {
+            // Slim is top-centered and uses its own vertical offset control.
+            elements = java.util.Arrays.stream(elements).filter(element -> !element.name().equals("Island"))
+                    .toArray(HudLayout.Element[]::new);
+        }
         entries = new Entry[elements.length];
         for (int i = 0; i < entries.length; i++) entries[i] = new Entry(elements[i]);
     }
