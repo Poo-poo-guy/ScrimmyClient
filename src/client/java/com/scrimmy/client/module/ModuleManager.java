@@ -3,6 +3,7 @@ package com.scrimmy.client.module;
 import com.scrimmy.client.module.combat.AutoTotem;
 import com.scrimmy.client.module.visual.HitParticles;
 import com.scrimmy.client.module.visual.BlockESPModule;
+import com.scrimmy.client.module.visual.CustomSky;
 import com.scrimmy.client.module.visual.AntiVanish;
 import com.scrimmy.client.module.visual.LogoutGhosts;
 import com.scrimmy.client.module.visual.Freecam;
@@ -32,6 +33,7 @@ public final class ModuleManager {
         register(new AntiVanish());
         register(new LogoutGhosts());
         register(new Freecam());
+        register(new CustomSky());
         register(new Basefinding());
         register(new DrillTrail());
     }

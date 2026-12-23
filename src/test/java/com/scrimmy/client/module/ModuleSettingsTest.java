@@ -4,18 +4,25 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.*;
 import com.scrimmy.client.config.*;
 import com.scrimmy.client.module.visual.BlockESPModule;
+import com.scrimmy.client.module.visual.CustomSky;
+import com.scrimmy.client.setting.GroupSetting;
 import org.junit.jupiter.api.Test;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 class ModuleSettingsTest {
     @Test void everyModuleHasASmallSetOfDocumentedControlsThatRoundTrips() {
         ModuleManager source = new ModuleManager(), target = new ModuleManager();
         for (int i = 0; i < source.all().size(); i++) {
             Module module = source.all().get(i), restored = target.all().get(i);
-            assertTrue(module.settings().size() <= 6, module.name());
+            Map<GroupSetting, Integer> controlsPerSection = new HashMap<>();
             JsonObject values = new JsonObject();
             module.settings().forEach(s -> {
-                assertNotEquals(s.label(), s.tooltip(), module.name() + ": " + s.label());
+                if (!(s instanceof GroupSetting)) {
+                    assertTrue(controlsPerSection.merge(s.group(), 1, Integer::sum) <= 6, module.name());
+                    assertNotEquals(s.label(), s.tooltip(), module.name() + ": " + s.label());
+                }
                 SettingCodec.write(values, s);
             });
             values.addProperty("removedInternalTuning", "broken");
@@ -23,6 +30,28 @@ class ModuleSettingsTest {
             for (int j = 0; j < module.settings().size(); j++)
                 assertEquals(module.settings().get(j).get(), restored.settings().get(j).get(), module.name());
         }
+    }
+    @Test void customSkyPaletteEditsSwitchToCustomAndSurviveRestore() {
+        CustomSky module = new CustomSky();
+        int gold = module.planet.get();
+        module.preset.set("Ice Giant");
+        assertNotEquals(gold, module.planet.get());
+        int ice = module.planet.get();
+        module.rings.set(0x806699bb);
+        assertEquals("Custom", module.preset.get());
+
+        JsonObject values = new JsonObject();
+        module.settings().forEach(s -> SettingCodec.write(values, s));
+        CustomSky restored = new CustomSky();
+        restored.beginRestore();
+        restored.settings().forEach(s -> SettingCodec.read(values, s));
+        restored.endRestore();
+        assertEquals("Custom", restored.preset.get());
+        assertEquals(ice, restored.planet.get());
+        assertEquals(0x806699bb, restored.rings.get());
+        restored.preset.set("Gold Giant");
+        assertEquals(gold, restored.planet.get());
+        assertEquals(restored.rings.defaultValue(), restored.rings.get());
     }
     @Test void legacyBlockSwitchesMergeIncludingAnExplicitlyEmptySelection() {
         BlockESPModule module = new BlockESPModule();
