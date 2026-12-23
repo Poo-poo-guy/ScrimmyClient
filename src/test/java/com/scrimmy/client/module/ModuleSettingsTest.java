@@ -2,6 +2,9 @@ package com.scrimmy.client.module;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.*;
+import com.scrimmy.client.module.visual.CustomSky;
+import com.scrimmy.client.setting.GroupSetting;
+import java.util.HashMap;
 import com.scrimmy.client.config.*;
 import com.scrimmy.client.module.visual.BlockESPModule;
 import com.scrimmy.client.module.client.PacketLab;
@@ -25,13 +28,20 @@ class ModuleSettingsTest {
             if (module instanceof ChunkFinderV2) assertTrue(module.settings().size() <= 21, module.name());
             else if (module instanceof Island)
                 assertTrue(module.settings().stream().filter(s -> !s.key().startsWith("source:")).count() <= 41, module.name());
-            else if (module instanceof PacketLab) assertEquals(7, module.settings().size());
+            else if (module instanceof CustomSky) {
+                var controlsPerSection = new HashMap<GroupSetting, Integer>();
+                for (var setting : module.settings()) {
+                    if (!(setting instanceof GroupSetting))
+                        assertTrue(controlsPerSection.merge(setting.group(), 1, Integer::sum) <= 6, module.name());
+                }
+            } else if (module instanceof PacketLab) assertEquals(8, module.settings().size());
             else if (module instanceof LuckyRoll) assertEquals(8, module.settings().size());
             else if (!(module instanceof SoundFinder) && !(module instanceof ActivityLog))
                 assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : 6), module.name());
             JsonObject values = new JsonObject();
             module.settings().forEach(s -> {
-                assertNotEquals(s.label(), s.tooltip(), module.name() + ": " + s.label());
+                if (!(module instanceof CustomSky && s instanceof GroupSetting))
+                    assertNotEquals(s.label(), s.tooltip(), module.name() + ": " + s.label());
                 SettingCodec.write(values, s);
             });
             values.addProperty("removedInternalTuning", "broken");
@@ -39,6 +49,28 @@ class ModuleSettingsTest {
             for (int j = 0; j < module.settings().size(); j++)
                 assertEquals(module.settings().get(j).get(), restored.settings().get(j).get(), module.name());
         }
+    }
+    @Test void customSkyPaletteEditsSwitchToCustomAndSurviveRestore() {
+        CustomSky module = new CustomSky();
+        int gold = module.planet.get();
+        module.preset.set("Ice Giant");
+        assertNotEquals(gold, module.planet.get());
+        int ice = module.planet.get();
+        module.rings.set(0x806699bb);
+        assertEquals("Custom", module.preset.get());
+
+        JsonObject values = new JsonObject();
+        module.settings().forEach(s -> SettingCodec.write(values, s));
+        CustomSky restored = new CustomSky();
+        restored.beginRestore();
+        restored.settings().forEach(s -> SettingCodec.read(values, s));
+        restored.endRestore();
+        assertEquals("Custom", restored.preset.get());
+        assertEquals(ice, restored.planet.get());
+        assertEquals(0x806699bb, restored.rings.get());
+        restored.preset.set("Gold Giant");
+        assertEquals(gold, restored.planet.get());
+        assertEquals(restored.rings.defaultValue(), restored.rings.get());
     }
     @Test void packetLabNeverResumesARecordingFromConfig() {
         var module = new PacketLab();

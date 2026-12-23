@@ -6,6 +6,7 @@ import com.scrimmy.client.module.client.RtpMapper;
 import com.scrimmy.client.module.visual.HitParticles;
 import com.scrimmy.client.module.visual.TypingAnimation;
 import com.scrimmy.client.module.visual.BlockESPModule;
+import com.scrimmy.client.module.visual.CustomSky;
 import com.scrimmy.client.module.visual.AntiVanish;
 import com.scrimmy.client.module.visual.LogoutGhosts;
 import com.scrimmy.client.module.visual.LuckyRoll;
@@ -45,6 +46,7 @@ public final class ModuleManager {
         register(new AntiVanish());
         register(new LogoutGhosts());
         register(new Freecam());
+        register(new CustomSky());
         LuckyRoll luckyRoll = new LuckyRoll();
         register(luckyRoll);
         register(new Fortune(luckyRoll));
