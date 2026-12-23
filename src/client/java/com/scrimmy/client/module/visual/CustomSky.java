@@ -1,6 +1,8 @@
 package com.scrimmy.client.module.visual;
 
+import com.google.gson.JsonObject;
 import com.scrimmy.client.ScrimmyClient;
+import com.scrimmy.client.config.SettingCodec;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.render.CustomSkyRenderer;
@@ -27,10 +29,14 @@ public final class CustomSky extends Module {
     private static final Palette VIOLET = new Palette(0xff684299, 0xffdba8ec, 0xffac91e7, 0xffcb9aff, 0xffded8ff);
 
     public final ModeSetting preset;
+    public final ModeSetting quality;
     public final ColorSetting planet, bands, rings, glow, stars;
     public final NumberSetting size, angle, height, tilt, motion, density;
     public final BooleanSetting hideClouds, matchFog, otherDimensions;
 
+    // Optional profile overrides, stored in CustomSky's extra config.
+    public final NumberSetting lightAzimuth = new NumberSetting("lightAzimuth", "Light azimuth", -49, -180, 180, 1);
+    public final NumberSetting lightElevation = new NumberSetting("lightElevation", "Light elevation", 24, -90, 90, 1);
     private final CustomSkyRenderer renderer = new CustomSkyRenderer();
     private boolean restoring;
     private boolean applyingPalette;
@@ -64,11 +70,13 @@ public final class CustomSky extends Module {
         tilt.tooltip("Rotate the ring plane around the planet's center.");
 
         group("skyOptions", "Sky options", false);
+        quality = add(new ModeSetting("quality", "Quality", "High", "Low", "High"));
         motion = add(new NumberSetting("motion", "Motion speed", 1, 0, 3, 0.05));
         density = add(new NumberSetting("density", "Star density", 0.4, 0, 1, 0.05));
         hideClouds = add(new BooleanSetting("hideClouds", "Hide clouds", true));
         matchFog = add(new BooleanSetting("matchFog", "Match fog to sky", true));
         otherDimensions = add(new BooleanSetting("otherDimensions", "Nether and End", false));
+        quality.tooltip("Low uses fewer cloud noise layers and omits the finest ring details.");
         motion.tooltip("Set to 0 to freeze the sky at its current position.");
         density.tooltip("Set to 0 to hide all stars.");
         hideClouds.tooltip("Hide Minecraft's clouds while this sky is active.");
@@ -111,6 +119,18 @@ public final class CustomSky extends Module {
     @Override public void endRestore() {
         restoring = false;
         applyPalette();
+    }
+
+    @Override public JsonObject extraConfig() {
+        JsonObject json = new JsonObject();
+        SettingCodec.write(json, lightAzimuth);
+        SettingCodec.write(json, lightElevation);
+        return json;
+    }
+
+    @Override public void extraConfig(JsonObject json) {
+        SettingCodec.read(json, lightAzimuth);
+        SettingCodec.read(json, lightElevation);
     }
 
     private void applyPalette() {
