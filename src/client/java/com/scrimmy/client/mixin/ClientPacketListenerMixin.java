@@ -5,6 +5,7 @@ import com.scrimmy.client.module.visual.HitParticles;
 import com.scrimmy.client.module.basefinding.Basefinding;
 import com.scrimmy.client.module.basefinding.DrillTrail;
 import com.scrimmy.client.module.basefinding.SoundFinder;
+import com.scrimmy.client.module.client.PacketLab;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
@@ -38,6 +39,7 @@ abstract class ClientPacketListenerMixin {
     }
     @Inject(method = "handleLevelChunkWithLight", at = @At("TAIL"))
     private void scrimmy$chunkChanged(ClientboundLevelChunkWithLightPacket packet, CallbackInfo ci) {
+        PacketLab.recordChunkSize(packet);
         Basefinding module = ScrimmyClient.MODULES.find(Basefinding.class);
         if (module != null && module.scanner != null)
             module.scanner.changed(Minecraft.getInstance().level, packet.getX(), packet.getZ());

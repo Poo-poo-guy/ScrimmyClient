@@ -11,6 +11,7 @@ import com.scrimmy.client.theme.UiTokens;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.module.ModuleManager;
+import com.scrimmy.client.module.client.PacketLab;
 import com.scrimmy.client.module.visual.HitParticles;
 import com.scrimmy.client.render.PanelBlur;
 import com.scrimmy.client.render.RoundedRenderer;
@@ -45,6 +46,7 @@ public final class ClickGui extends Screen {
     private final Theme theme;
     private final ModuleManager modules;
     private final Island island;
+    private final PacketLab packetLab;
     private final ConfigStore config;
     private final List<Panel> panels = new ArrayList<>();
     private final float[] rowHeights = new float[Category.values().length];
@@ -99,6 +101,7 @@ public final class ClickGui extends Screen {
         super(Component.literal("Scrimmy Client"));
         this.theme = theme; this.modules = modules; this.config = config;
         island = modules.find(Island.class);
+        packetLab = modules.find(PacketLab.class);
         scale = theme.guiScale.get().floatValue();
         scaleMotion.snap(scale);
         style = AnimationStyle.get(theme.animation.get());
@@ -402,7 +405,7 @@ public final class ClickGui extends Screen {
             drawClipped(g, seed.get().isEmpty() ? "Click to enter seed" : seed.get(), x + 5, y + 19, w - 10, drawnAccent);
         } else if (setting instanceof ActionSetting action) {
             boolean binding = action == editHudKey && bindingHudEditor;
-            String label = action.label();
+            String label = packetLab == null ? action.label() : packetLab.actionLabel(action);
             if (action == editHudKey) label = binding ? "Press a key (Esc clears)" : label + ": " + keyName(config.hudEditorKey());
             boolean accented = binding || action.key().equals(com.scrimmy.client.seedlab.SeedLab.OPEN_FOLDER_ACTION);
             drawClipped(g, label, x + 6, y + 12, w - 12, accented ? drawnAccent : TEXT);
