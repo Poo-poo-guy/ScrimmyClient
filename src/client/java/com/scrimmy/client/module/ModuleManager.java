@@ -12,6 +12,7 @@ import com.scrimmy.client.module.visual.LogoutGhosts;
 import com.scrimmy.client.module.visual.LuckyRoll;
 import com.scrimmy.client.module.visual.Fortune;
 import com.scrimmy.client.module.visual.Freecam;
+import com.scrimmy.client.module.basefinding.ActivityInspector;
 import com.scrimmy.client.module.basefinding.Basefinding;
 import com.scrimmy.client.module.basefinding.CaveAnalyzer;
 import com.scrimmy.client.module.basefinding.DrillTrail;
@@ -53,6 +54,7 @@ public final class ModuleManager {
         register(new Basefinding());
         register(new com.scrimmy.client.module.basefinding.ChunkFinderV2());
         register(new DrillTrail());
+        register(new ActivityInspector());
         register(new SoundFinder());
         register(new ActivityLog());
         register(new CaveAnalyzer());
