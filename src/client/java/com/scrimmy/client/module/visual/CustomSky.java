@@ -6,6 +6,7 @@ import com.scrimmy.client.config.SettingCodec;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.render.CustomSkyRenderer;
+import com.scrimmy.client.render.AuroraLayer;
 import com.scrimmy.client.setting.BooleanSetting;
 import com.scrimmy.client.setting.ColorSetting;
 import com.scrimmy.client.setting.ModeSetting;
@@ -32,6 +33,8 @@ public final class CustomSky extends Module {
     public final ModeSetting quality;
     public final ColorSetting planet, bands, rings, glow, stars;
     public final NumberSetting size, angle, height, tilt, motion, density;
+    public final BooleanSetting showPlanet;
+    public final AuroraLayer aurora = new AuroraLayer();
     public final BooleanSetting hideClouds, matchFog, otherDimensions;
 
     // Optional profile overrides, stored in CustomSky's extra config.
@@ -42,7 +45,11 @@ public final class CustomSky extends Module {
     private boolean applyingPalette;
 
     public CustomSky() {
-        super("CustomSky", "A procedural ringed planet and stars", Category.VISUAL);
+        super("CustomSky", "A procedural ringed planet, aurora curtains, and stars", Category.VISUAL);
+        showPlanet = add(new BooleanSetting("showPlanet", "Ringed planet", true));
+        showPlanet.tooltip("Show the procedural planet and its original sky.");
+        add(aurora.enabled);
+
         preset = add(new ModeSetting("preset", "Preset", "Gold Giant",
                 "Gold Giant", "Ice Giant", "Crimson", "Violet", CUSTOM));
         preset.tooltip("Choose a palette or edit any color to switch to Custom.");
@@ -82,6 +89,23 @@ public final class CustomSky extends Module {
         hideClouds.tooltip("Hide Minecraft's clouds while this sky is active.");
         matchFog.tooltip("Tint ordinary distance fog black.");
         otherDimensions.tooltip("Also use this sky in the Nether and End.");
+
+        group("auroraColors", "Aurora colors", false);
+        add(aurora.preset);
+        add(aurora.base);
+        add(aurora.accent);
+        group("auroraCurtains", "Aurora curtains", false);
+        add(aurora.intensity);
+        add(aurora.coverage);
+        add(aurora.speed);
+        add(aurora.detail);
+        add(aurora.always);
+        add(aurora.quality);
+        group("auroraCelestials", "Aurora stars", false);
+        add(aurora.stars);
+        add(aurora.density);
+        add(aurora.meteors);
+        add(aurora.frequency);
     }
 
     public static CustomSky current() {
@@ -104,6 +128,7 @@ public final class CustomSky extends Module {
     }
 
     @Override protected void onSettingChanged(Setting<?> setting) {
+        if (setting == aurora.enabled && !aurora.enabled.get()) aurora.close();
         if (restoring || applyingPalette) return;
         if (setting == preset) {
             applyPalette();
@@ -155,10 +180,12 @@ public final class CustomSky extends Module {
     }
 
     @Override public void initialize() {
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> renderer.close());
+        aurora.initialize();
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> onDisable());
     }
 
     @Override protected void onDisable() {
         renderer.close();
+        aurora.close();
     }
 }

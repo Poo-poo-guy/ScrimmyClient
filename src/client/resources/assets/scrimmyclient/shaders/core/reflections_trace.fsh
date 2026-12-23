@@ -2,6 +2,10 @@
 
 #moj_import <scrimmyclient:reflections.glsl>
 
+#ifdef REFLECT_AURORA
+#moj_import <scrimmyclient:aurora_sample.glsl>
+#endif
+
 in vec2 screenUv;
 out vec4 fragColor;
 
@@ -169,12 +173,20 @@ void main() {
 
     float skyLuma = dot(Sky.rgb, vec3(0.2126, 0.7152, 0.0722));
     vec3 fallback = mix(vec3(skyLuma), Sky.rgb, Weather.z);
+    float skyConfidence = hit.a;
+#ifdef REFLECT_AURORA
+    if (hit.a < 1.0) {
+        vec3 aurora = sampleAuroraColor(normalize(transpose(mat3(View)) * dir));
+        fallback = min(fallback + 1.32 * aurora, vec3(1.0));
+        skyConfidence = max(skyConfidence, min(0.90, 4.0 * max(aurora.r, max(aurora.g, aurora.b))));
+    }
+#endif
     vec3 reflected = mix(fallback, hit.rgb, hit.a);
     reflected = mix(reflected, reflected * (0.84 + 0.32 * Sky.rgb), Weather.z * 0.20);
     // Schlick Fresnel keeps the clear coat subtle head-on and builds it toward grazing angles.
     float fresnel = 0.045 + 0.955 * pow(1.0 - cosTheta, 5.0);
     float gloss = mix(0.30, fresnel, Material.w);
     float opacity = Material.x * face * wet * sourceFade * (0.055 + 0.78 * gloss);
-    opacity *= mix(0.37, 1.0, hit.a) * mix(0.55, 1.0, smoothstep(0.0, 0.055, screenEdge(uv)));
+    opacity *= mix(0.37, 1.0, skyConfidence) * mix(0.55, 1.0, smoothstep(0.0, 0.055, screenEdge(uv)));
     fragColor = vec4(reflected, min(opacity, 0.62));
 }

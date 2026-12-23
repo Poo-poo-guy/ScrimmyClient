@@ -4,6 +4,7 @@ import com.scrimmy.client.config.ConfigStore;
 import com.scrimmy.client.animation.*;
 import com.scrimmy.client.island.IslandLogo;
 import com.scrimmy.client.module.visual.Island;
+import com.scrimmy.client.module.visual.CustomSky;
 import com.scrimmy.client.render.ClientFonts;
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.theme.ThemeAccent;
@@ -46,6 +47,7 @@ public final class ClickGui extends Screen {
     private final Theme theme;
     private final ModuleManager modules;
     private final Island island;
+    private final CustomSky customSky;
     private final PacketLab packetLab;
     private final ConfigStore config;
     private final List<Panel> panels = new ArrayList<>();
@@ -101,6 +103,7 @@ public final class ClickGui extends Screen {
         super(Component.literal("Scrimmy Client"));
         this.theme = theme; this.modules = modules; this.config = config;
         island = modules.find(Island.class);
+        customSky = modules.find(CustomSky.class);
         packetLab = modules.find(PacketLab.class);
         scale = theme.guiScale.get().floatValue();
         scaleMotion.snap(scale);
@@ -843,6 +846,7 @@ public final class ClickGui extends Screen {
     }
     private int settingHeight(Setting<?> setting) {
         if (island != null && !island.settingVisible(setting)) return 0;
+        if (customSky != null && !customSky.aurora.settingVisible(setting)) return 0;
         int height = SETTING;
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks)
             height = 22 + Math.max(1, Math.min(5, ranks.module.visible().size())) * 34;

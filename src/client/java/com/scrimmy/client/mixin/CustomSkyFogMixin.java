@@ -17,7 +17,7 @@ abstract class CustomSkyFogMixin {
     private void scrimmy$matchSkyFog(Camera camera, float partialTick, ClientLevel level, int renderDistance,
                                      float darkenWorld, CallbackInfoReturnable<Vector4f> cir) {
         CustomSky sky = CustomSky.current();
-        if (sky.matchFog.get() && sky.shouldRender(level, camera) && camera.getFluidInCamera() == FogType.NONE
+        if (sky.showPlanet.get() && sky.matchFog.get() && sky.shouldRender(level, camera) && camera.getFluidInCamera() == FogType.NONE
                 && sky.renderer().ready()) {
             Vector4f fog = cir.getReturnValue();
             fog.set(0, 0, 0, fog.w);
