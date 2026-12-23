@@ -42,6 +42,17 @@ public final class ModuleSettings {
 
     public static JsonObject migrate(String module, JsonObject source) {
         JsonObject values = source.deepCopy();
+        if (module.equals("CustomSky")) {
+            for (String[] aliases : new String[][]{
+                    {"skyStars", "auroraStars"}, {"skyStarDensity", "auroraDensity"},
+                    {"skyMeteors", "auroraMeteors"}, {"skyMeteorFrequency", "auroraFrequency"}}) {
+                if (!values.has(aliases[0]) && values.has(aliases[1])) values.add(aliases[0], values.get(aliases[1]));
+            }
+            if (!values.has("skyStarDensity") && values.has("density")) {
+                try { values.addProperty("skyStarDensity", values.get("density").getAsDouble() * 100); }
+                catch (RuntimeException ignored) { }
+            }
+        }
         if ((module.equals("ChunkFinder") || module.equals("Basefinding"))) {
             if (!values.has("cfRange") && values.has("cfDistance")) {
                 try { values.addProperty("cfRange", values.get("cfDistance").getAsDouble() / 16); }

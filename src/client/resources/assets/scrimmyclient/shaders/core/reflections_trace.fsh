@@ -2,7 +2,7 @@
 
 #moj_import <scrimmyclient:reflections.glsl>
 
-#ifdef REFLECT_AURORA
+#ifdef REFLECT_CUSTOM_SKY
 #moj_import <scrimmyclient:aurora_sample.glsl>
 #endif
 
@@ -172,17 +172,17 @@ void main() {
     vec4 hit = raymarch(point + mat3(View) * axis * 0.045, dir, distanceLimit);
 
     float skyLuma = dot(Sky.rgb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 fallback = mix(vec3(skyLuma), Sky.rgb, Weather.z);
+    vec3 fallback = Sky.w > 0.5 ? vec3(0.0) : mix(vec3(skyLuma), Sky.rgb, Weather.z);
     float skyConfidence = hit.a;
-#ifdef REFLECT_AURORA
+#ifdef REFLECT_CUSTOM_SKY
     if (hit.a < 1.0) {
-        vec3 aurora = sampleAuroraColor(normalize(transpose(mat3(View)) * dir));
-        fallback = min(fallback + 1.32 * aurora, vec3(1.0));
-        skyConfidence = max(skyConfidence, min(0.90, 4.0 * max(aurora.r, max(aurora.g, aurora.b))));
+        vec3 customSky = sampleCustomSkyColor(normalize(transpose(mat3(View)) * dir));
+        fallback = min(customSky, vec3(1.0));
+        skyConfidence = max(skyConfidence, min(0.90, 4.0 * max(customSky.r, max(customSky.g, customSky.b))));
     }
 #endif
     vec3 reflected = mix(fallback, hit.rgb, hit.a);
-    reflected = mix(reflected, reflected * (0.84 + 0.32 * Sky.rgb), Weather.z * 0.20);
+    reflected = mix(reflected, reflected * (0.84 + 0.32 * Sky.rgb), Weather.z * 0.20 * (1.0 - Sky.w));
     // Schlick Fresnel keeps the clear coat subtle head-on and builds it toward grazing angles.
     float fresnel = 0.045 + 0.955 * pow(1.0 - cosTheta, 5.0);
     float gloss = mix(0.30, fresnel, Material.w);

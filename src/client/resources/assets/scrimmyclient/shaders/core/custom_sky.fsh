@@ -53,32 +53,6 @@ vec3 palette(vec4 color) {
     return color.rgb * color.rgb * color.a;
 }
 
-vec3 starlight(vec3 ray, float pixelAngle, float phase) {
-    if (Animation.y <= 0.0) return vec3(0.0);
-
-    // Octahedral projection keeps the grid fixed in world space with no polar singularities.
-    vec2 sky = ray.xy / (abs(ray.x) + abs(ray.y) + abs(ray.z));
-    if (ray.z < 0.0) sky = (1.0 - abs(sky.yx)) * (step(vec2(0.0), sky) * 2.0 - 1.0);
-    vec2 grid = sky * 156.0;
-    vec2 cell = floor(grid);
-    float seed = hash(cell);
-    if (seed >= Animation.y * 0.36) return vec3(0.0);
-
-    vec2 center = 0.28 + 0.44 * vec2(hash(cell + 17.0), hash(cell - 29.0));
-    float brightness = hash(cell + 51.0);
-    float brightStar = pow(brightness, 6.0);
-    float radius = mix(0.026, 0.092, brightStar);
-    float distanceToStar = length(fract(grid) - center);
-    float filterWidth = clamp(pixelAngle * 105.0, 0.012, 0.16);
-    float core = 1.0 - smoothstep(max(0.0, radius - filterWidth), radius + filterWidth, distanceToStar);
-    float halo = 1.0 - smoothstep(radius * 0.55, 0.26, distanceToStar);
-    float twinkle = 0.85 + 0.15 * sin(phase * (90.0 + floor(brightness * 180.0)) + seed * 61.0);
-    vec3 temperature = mix(vec3(1.0, 0.79, 0.65), vec3(0.65, 0.81, 1.0), hash(cell + 83.0));
-    float energy = core * mix(0.018, 0.43, brightStar) * min(1.0, radius * radius / (filterWidth * filterWidth))
-                 + 0.034 * brightStar * halo * halo;
-    return palette(StarColor) * temperature * energy * twinkle;
-}
-
 float ringDensity(float r, float filterWidth, bool ringlets) {
     float softEdge = 0.012 + filterWidth;
     float bounds = smoothstep(INNER_RING - softEdge, INNER_RING + softEdge, r)
@@ -240,7 +214,6 @@ void main() {
 
     vec3 background = vec3(0.0);
     if (coverage < 1.0) {
-        background = starlight(viewRay, pixelAngle, phase);
         if (closest > 0.0 && impact < radius * 1.16) {
             float altitude = clamp((impact / radius - 1.0) / 0.16, 0.0, 1.0);
             float sunward = smoothstep(-0.35, 0.65, dot(vec3(ray.xy / radius, 0.0), light));
@@ -256,5 +229,5 @@ void main() {
     } else {
         color = mix(mix(background, planet, coverage), ring, opacity);
     }
-    fragColor = vec4(finishColor(color), 1.0);
+    fragColor = vec4(finishColor(color), coverage + (1.0 - coverage) * opacity);
 }

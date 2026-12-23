@@ -53,60 +53,24 @@ vec3 auroraCurtain(float azimuth, float elevation, float layer) {
     return color * arc * dissolve * shimmer * (0.47 * sheet * pleats + 0.24 * edge * (0.42 + 0.58 * detail));
 }
 
-vec3 auroraStarlight(vec3 direction) {
-    if (AuroraStars.x <= 0.0) return vec3(0.0);
-    vec2 p = direction.xz / (abs(direction.x) + abs(direction.y) + abs(direction.z)) * 186.0;
-    vec2 cell = floor(p);
-    float seed = auroraHash(cell);
-    if (seed >= AuroraStars.x * 0.36) return vec3(0.0);
-    float light = auroraHash(cell + 48.0);
-    vec2 center = 0.25 + 0.5 * vec2(auroraHash(cell + 11.0), auroraHash(cell - 37.0));
-    float distanceToStar = length(fract(p) - center);
-    float size = mix(0.025, 0.104, pow(light, 5.0));
-    float aa = clamp(AuroraOptics.z * 101.0, 0.025, 0.14);
-    float core = 1.0 - smoothstep(max(0.0, size - aa), size + aa, distanceToStar);
-    float glow = (1.0 - smoothstep(size, 0.24, distanceToStar)) * pow(light, 6.0);
-    vec3 tint = mix(vec3(0.71, 0.79, 1.0), vec3(1.0, 0.84, 0.71), auroraHash(cell + 91.0));
-    return tint * (0.03 + 0.10 * light) * (core * min(1.0, size / aa) + 0.38 * glow)
-         * (0.82 + 0.18 * sin(AuroraTime.y * (0.64 + 0.77 * light) + seed * 23.0));
-}
-
-vec3 auroraMeteor(float azimuth, float elevation) {
-    if (AuroraStars.y <= 0.0) return vec3(0.0);
-    float sequence = AuroraTime.y * AuroraStars.y / 60.0 + 0.86;
-    float id = floor(sequence);
-    float age = fract(sequence) * 60.0 / AuroraStars.y;
-    if (age > 1.7) return vec3(0.0);
-    vec2 seed = vec2(id, 17.4);
-    float start = AuroraTau * auroraHash(seed);
-    float side = auroraHash(seed + 12.0) > 0.5 ? 1.0 : -1.0;
-    float headAzimuth = start + side * age * 0.34;
-    float headElevation = mix(0.56, 1.17, auroraHash(seed + 44.0)) - 0.22 * age;
-    float dx = mod(azimuth - headAzimuth + 3.14159265, AuroraTau) - 3.14159265;
-    vec2 delta = vec2(dx * cos(headElevation), elevation - headElevation);
-    vec2 axis = normalize(vec2(side * 0.34 * cos(headElevation), -0.22));
-    float along = -dot(delta, axis);
-    float across = abs(dot(delta, vec2(axis.y, -axis.x)));
-    float head = exp2(-length(delta) * 510.0) * 1.15;
-    float tail = exp2(-abs(across) * 580.0 - max(0.0, along) * 19.0)
-                * smoothstep(-0.012, 0.012, along) * (1.0 - smoothstep(0.06, 0.31, along));
-    return vec3(0.71, 0.84, 1.0) * (head + 0.62 * tail) * smoothstep(0.02, 0.14, age)
-         * (1.0 - smoothstep(1.1, 1.7, age));
-}
-
-// A world-space sky contribution shared by the sky pass and reflected SSR miss rays.
-vec3 sampleAuroraColor(vec3 direction) {
-    if (direction.y <= 0.0) return vec3(0.0);
-    float azimuth = atan(direction.x, direction.z);
+vec3 sampleAuroraCurtains(vec3 direction) {
+    if (direction.y <= 0.0 || AuroraTime.w <= 0.0) return vec3(0.0);
     float elevation = asin(clamp(direction.y, 0.0, 1.0));
-    float skyFade = smoothstep(0.005, 0.145, elevation);
-    vec3 curtain = vec3(0.0);
-    if (AuroraTime.w > 0.0 && elevation < 1.54) {
-        curtain = auroraCurtain(azimuth, elevation, 0.0) + 0.66 * auroraCurtain(azimuth, elevation, 1.0);
-        if (AuroraShape.z >= 1.0) curtain += 0.55 * auroraCurtain(azimuth, elevation, 2.0);
-        if (AuroraShape.z >= 2.0) curtain += 0.34 * auroraCurtain(azimuth, elevation, 3.0);
-    }
+    if (elevation >= 1.54) return vec3(0.0);
+    float azimuth = atan(direction.x, direction.z);
+    vec3 curtain = auroraCurtain(azimuth, elevation, 0.0) + 0.66 * auroraCurtain(azimuth, elevation, 1.0);
+    if (AuroraShape.z >= 1.0) curtain += 0.55 * auroraCurtain(azimuth, elevation, 2.0);
+    if (AuroraShape.z >= 2.0) curtain += 0.34 * auroraCurtain(azimuth, elevation, 3.0);
     float zenithFade = 1.0 - smoothstep(0.96, 1.54, elevation);
-    curtain = 0.8 * (1.0 - exp(-curtain * AuroraTime.w * 2.2 * zenithFade));
-    return (curtain + auroraStarlight(direction) + auroraMeteor(azimuth, elevation)) * skyFade * AuroraTime.z;
+    return 0.8 * (1.0 - exp(-curtain * AuroraTime.w * 2.2 * zenithFade))
+         * smoothstep(0.005, 0.145, elevation);
 }
+
+#ifdef REFLECT_CUSTOM_SKY
+#moj_import <scrimmyclient:sky_stars.glsl>
+
+// Use the same directional shaders as the sky passes. The analytic planet stays in the sky pass.
+vec3 sampleCustomSkyColor(vec3 direction) {
+    return sampleAuroraCurtains(direction) + sampleSkyStars(direction);
+}
+#endif
