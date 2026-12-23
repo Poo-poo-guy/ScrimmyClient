@@ -79,6 +79,30 @@ class ModuleSettingsTest {
         assertEquals(gold, restored.planet.get());
         assertEquals(restored.rings.defaultValue(), restored.rings.get());
     }
+    @Test void auroraKeepsItsOwnToggleAndCustomPaletteOnRestore() {
+        CustomSky module = new CustomSky();
+        assertTrue(module.showPlanet.get());
+        assertFalse(module.aurora.enabled.get());
+        assertEquals("Medium", module.aurora.quality.get());
+        assertEquals(module.settings().size(), module.settings().stream().map(s -> s.key()).distinct().count());
+        assertFalse(module.aurora.settingVisible(module.aurora.base));
+
+        module.showPlanet.set(false);
+        module.aurora.enabled.set(true);
+        module.aurora.preset.set("Custom");
+        module.aurora.base.set(0xffcc88dd);
+        JsonObject json = new JsonObject();
+        module.settings().forEach(s -> SettingCodec.write(json, s));
+
+        CustomSky restored = new CustomSky();
+        restored.beginRestore();
+        restored.settings().forEach(s -> SettingCodec.read(json, s));
+        restored.endRestore();
+        assertFalse(restored.showPlanet.get());
+        assertTrue(restored.aurora.enabled.get());
+        assertTrue(restored.aurora.settingVisible(restored.aurora.base));
+        assertEquals(0xffcc88dd, restored.aurora.base.get());
+    }
     @Test void customSkyQualityAndLightOverridesRoundTrip() {
         CustomSky module = new CustomSky();
         assertEquals("High", module.quality.get());

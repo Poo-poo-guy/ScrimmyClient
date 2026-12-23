@@ -11,6 +11,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.scrimmy.client.module.visual.CustomSky;
+import com.scrimmy.client.render.AuroraLayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.resources.Identifier;
@@ -27,6 +29,9 @@ final class ReflectionRenderer implements AutoCloseable {
     private static final Supplier<String> TRACE_LABEL = () -> "Scrimmy Reflections trace";
     private static final Supplier<String> COMPOSITE_LABEL = () -> "Scrimmy Reflections composite";
     private static final RenderPipeline TRACE = pipeline("reflections_trace").build();
+    private static final RenderPipeline TRACE_AURORA = pipeline("reflections_trace")
+            .withLocation(Identifier.fromNamespaceAndPath("scrimmyclient", "pipeline/reflections_trace_aurora"))
+            .withShaderDefine("REFLECT_AURORA").withUniform(AuroraLayer.UNIFORM, UniformType.UNIFORM_BUFFER).build();
     private static final RenderPipeline COMPOSITE = pipeline("reflections_composite").withSampler("Reflection").build();
 
     private enum Quality {
@@ -101,7 +106,7 @@ final class ReflectionRenderer implements AutoCloseable {
                     .putFloat((sky & 255) / 255f).putFloat(0f);
         }
 
-        trace(encoder, main, buffer);
+        trace(encoder, main, buffer, CustomSky.current().aurora.frameUniforms());
         encoder.copyTextureToTexture(main.getColorTexture(), original.getColorTexture(),
                 0, 0, 0, 0, 0, main.width, main.height);
         composite(encoder, main, buffer);
@@ -131,10 +136,12 @@ final class ReflectionRenderer implements AutoCloseable {
         }
     }
 
-    private void trace(CommandEncoder encoder, RenderTarget main, GpuBuffer buffer) {
+    private void trace(CommandEncoder encoder, RenderTarget main, GpuBuffer buffer, GpuBuffer aurora) {
+        boolean reflectAurora = aurora != null && RenderSystem.getDevice().precompilePipeline(TRACE_AURORA).isValid();
         var samplers = RenderSystem.getSamplerCache();
         try (var pass = encoder.createRenderPass(TRACE_LABEL, reflection.getColorTextureView(), OptionalInt.empty())) {
-            pass.setPipeline(TRACE);
+            pass.setPipeline(reflectAurora ? TRACE_AURORA : TRACE);
+            if (reflectAurora) pass.setUniform(AuroraLayer.UNIFORM, aurora);
             pass.setUniform(CONFIG, buffer);
             pass.bindTexture("SceneColor", main.getColorTextureView(), samplers.getClampToEdge(FilterMode.LINEAR));
             pass.bindTexture("SceneDepth", main.getDepthTextureView(), samplers.getClampToEdge(FilterMode.NEAREST));
