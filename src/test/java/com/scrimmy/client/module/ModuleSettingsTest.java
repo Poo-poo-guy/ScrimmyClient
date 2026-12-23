@@ -3,6 +3,7 @@ package com.scrimmy.client.module;
 import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.*;
 import com.scrimmy.client.module.visual.CustomSky;
+import com.scrimmy.client.module.visual.reflections.Reflections;
 import com.scrimmy.client.setting.GroupSetting;
 import java.util.HashMap;
 import com.scrimmy.client.config.*;
@@ -34,7 +35,7 @@ class ModuleSettingsTest {
                         .filter(s -> !s.key().startsWith("source:")).count() <= 14, module.name());
                 island.islandStyle.set("Classic");
             }
-            else if (module instanceof CustomSky) {
+            else if (module instanceof CustomSky || module instanceof Reflections) {
                 var controlsPerSection = new HashMap<GroupSetting, Integer>();
                 for (var setting : module.settings()) {
                     if (!(setting instanceof GroupSetting))

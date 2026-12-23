@@ -12,6 +12,7 @@
     "CameraMixin",
     "MouseHandlerMixin",
     "GameRendererMixin",
+    "ReflectionsGameRendererMixin",
     "BlockEspGameRendererMixin",
     "MinecraftMixin",
     "LevelRendererMixin",
