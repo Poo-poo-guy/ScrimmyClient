@@ -37,7 +37,7 @@ class ModuleSettingsTest {
                 island.islandStyle.set("Classic");
             }
             else if (module instanceof CustomSky) {
-                assertEquals(List.of("Sky", "Planet", "Aurora"), module.settings().stream()
+                assertEquals(List.of("Sky", "Horizon", "Planet", "Aurora"), module.settings().stream()
                         .filter(GroupSetting.class::isInstance).map(s -> s.label()).toList());
             } else if (module instanceof Reflections) {
                 var controlsPerSection = new HashMap<GroupSetting, Integer>();
@@ -60,6 +60,24 @@ class ModuleSettingsTest {
             for (int j = 0; j < module.settings().size(); j++)
                 assertEquals(module.settings().get(j).get(), restored.settings().get(j).get(), module.name());
         }
+    }
+    @Test void horizonGlowFollowsAuroraUntilCustomAndHazeStaysModerate() {
+        CustomSky module = new CustomSky();
+        var sky = module.aurora;
+        assertFalse(sky.settingVisible(sky.horizonColor));
+        sky.preset.set("Green");
+        float[] green = sky.horizonRgb();
+        assertTrue(green[1] > green[0] && green[1] > green[2]);
+        sky.horizonMode.set("Custom");
+        assertTrue(sky.settingVisible(sky.horizonColor));
+        sky.horizonColor.set(0xffff0000);
+        sky.horizonIntensity.set(50.0);
+        assertArrayEquals(new float[] {0.5f, 0, 0}, sky.horizonRgb(), 1e-6f);
+        sky.horizon.set(false);
+        assertFalse(sky.horizonActive());
+
+        var haze = com.scrimmy.client.render.HorizonHaze.of(192, sky.horizonHaze.get().floatValue() / 100);
+        assertEquals(0.35f, (192 - haze.start()) / (haze.end() - haze.start()), 1e-5f);
     }
     @Test void customSkyPaletteEditsSwitchToCustomAndSurviveRestore() {
         CustomSky module = new CustomSky();

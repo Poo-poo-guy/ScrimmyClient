@@ -41,20 +41,26 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
     private static final String CUSTOM = "Custom";
     private static final Supplier<String> LABEL = () -> "Scrimmy sky layers";
     private static final Logger LOG = LogUtils.getLogger();
-    private static final int BUFFER_BYTES = (16 + 6 * 4) * Float.BYTES;
+    private static final int BUFFER_BYTES = (16 + 8 * 4) * Float.BYTES;
     private static final Identifier SHADER = Identifier.fromNamespaceAndPath("scrimmyclient", "core/aurora");
     private static final RenderPipeline AURORA = pipeline("aurora");
     private static final RenderPipeline STARS = pipeline("sky_stars");
+    // Opaque: this is the sky's base color, and every other layer draws over it.
+    private static final RenderPipeline HORIZON = base("horizon").build();
 
     private static RenderPipeline pipeline(String name) {
+        return base(name).withBlend(BlendFunction.ADDITIVE).build();
+    }
+
+    private static RenderPipeline.Builder base(String name) {
         return RenderPipeline.builder()
                 .withLocation(Identifier.fromNamespaceAndPath("scrimmyclient", "pipeline/" + name))
                 .withVertexShader(SHADER)
                 .withFragmentShader(Identifier.fromNamespaceAndPath("scrimmyclient", "core/" + name))
                 .withUniform(UNIFORM, UniformType.UNIFORM_BUFFER)
                 .withVertexFormat(DefaultVertexFormat.EMPTY, VertexFormat.Mode.TRIANGLES)
-                .withBlend(BlendFunction.ADDITIVE).withCull(false)
-                .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST).withDepthWrite(false).build();
+                .withCull(false)
+                .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST).withDepthWrite(false);
     }
 
     public final BooleanSetting enabled = toggle("aurora", "Aurora", true, "Show animated curtains in the sky.");
@@ -72,6 +78,14 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
     public final NumberSetting brightness = number("skyStarBrightness", "Star brightness", 80, 0, 100, 1, "Adjust how bright the stars appear.");
     public final BooleanSetting meteors = toggle("skyMeteors", "Shooting stars", true, "Show occasional shooting stars and their fading trails.");
     public final NumberSetting frequency = number("skyMeteorFrequency", "Frequency", 4, 1, 15, 1, "Approximate shooting stars per minute.");
+    public final BooleanSetting horizon = toggle("horizon", "Horizon glow", true, "Show a soft band of light around the horizon.");
+    public final ModeSetting horizonMode = new ModeSetting("horizonColorMode", "Color source", "Match aurora",
+            "Match aurora", CUSTOM);
+    public final ColorSetting horizonColor = new ColorSetting("horizonColor", "Glow color", 0xffc86ae8);
+    public final NumberSetting horizonIntensity = number("horizonIntensity", "Brightness", 70, 0, 100, 1, "Adjust how bright the glow is.");
+    public final NumberSetting horizonHeight = number("horizonHeight", "Band height", 10, 3, 30, 1, "Degrees the glow reaches above the horizon.");
+    public final NumberSetting horizonHaze = number("horizonHaze", "Terrain haze", 35, 0, 100, 1,
+            "Fade distant terrain into the glow. Higher values hide more.");
     public final ModeSetting quality = new ModeSetting("auroraQuality", "Quality", "Medium", "Low", "Medium", "High");
 
     private final Matrix4f cameraToWorld = new Matrix4f();
@@ -80,7 +94,8 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
     private ResourceHandle<RenderTarget> target;
     private Camera camera;
     private CustomSky sky;
-    private boolean skyActive, drawAurora, drawStars, drawPlanet;
+    private boolean skyActive, drawHorizon, drawAurora, drawStars, drawPlanet;
+    private boolean horizonFailed, horizonFailureLogged;
     private boolean auroraFailed, starsFailed;
     private boolean auroraFailureLogged, starsFailureLogged;
     private long lastTime;
@@ -92,6 +107,8 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
         preset.tooltip("Choose a curtain palette or set both colors with Custom.");
         base.tooltip("Color along the bright bottom edge.");
         accent.tooltip("Color toward the top of the curtain.");
+        horizonMode.tooltip("Follow the aurora color or pick your own.");
+        horizonColor.tooltip("The color of the glow and terrain haze.");
         quality.tooltip("Adjust the number of curtain layers and noise octaves.");
     }
 
@@ -109,7 +126,8 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
     }
 
     public boolean settingVisible(Setting<?> setting) {
-        return setting != legacyDetail && ((setting != base && setting != accent) || CUSTOM.equals(preset.get()));
+        return setting != legacyDetail && ((setting != base && setting != accent) || CUSTOM.equals(preset.get()))
+                && (setting != horizonColor || CUSTOM.equals(horizonMode.get()));
     }
 
     public void initialize(CustomSkyRenderer planet) {
@@ -119,6 +137,7 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
                     planet.reload();
                     auroraFailed = false;
                     starsFailed = false;
+                    horizonFailed = false;
                 });
     }
 
@@ -127,7 +146,29 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
     }
 
     public boolean requested() {
-        return enabled.get() && intensity.get() > 0 || starsRequested();
+        return enabled.get() && intensity.get() > 0 || starsRequested() || horizonRequested();
+    }
+
+    private boolean horizonRequested() {
+        return horizon.get() && horizonIntensity.get() > 0;
+    }
+
+    /** True while the glow can be drawn, so the fog only takes its color when the sky does too. */
+    public boolean horizonActive() {
+        return horizonRequested() && !horizonFailed;
+    }
+
+    /** Glow color with brightness applied, as opaque-independent RGB components from 0 to 1. */
+    public float[] horizonRgb() {
+        int color = CUSTOM.equals(horizonMode.get()) ? horizonColor.get() : switch (preset.get()) {
+            case "Green" -> 0xff52f6a0;
+            case "Cyan" -> 0xff34f2ec;
+            case CUSTOM -> base.get();
+            default -> base.defaultValue();
+        };
+        float strength = horizonIntensity.get().floatValue() * 0.01f * ((color >>> 24) / 255f);
+        return new float[] {(color >> 16 & 255) / 255f * strength, (color >> 8 & 255) / 255f * strength,
+                (color & 255) / 255f * strength};
     }
 
     public void beginFrame() {
@@ -147,7 +188,8 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
         try {
             if (RenderSystem.getDevice().precompilePipeline(pipeline).isValid()) {
                 if (pipeline == AURORA) auroraFailureLogged = false;
-                else starsFailureLogged = false;
+                else if (pipeline == STARS) starsFailureLogged = false;
+                else horizonFailureLogged = false;
                 return true;
             }
             fail(pipeline, null);
@@ -189,11 +231,12 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
     public ResourceHandle<RenderTarget> schedule(FrameGraphBuilder graph, ResourceHandle<RenderTarget> main,
                                                   Camera camera, CustomSky sky) {
         skyActive = true;
+        drawHorizon = horizonActive() && ready(HORIZON);
         drawAurora = enabled.get() && intensity.get() > 0 && !auroraFailed && ready(AURORA);
         drawStars = starsRequested() && !starsFailed && ready(STARS);
         drawPlanet = sky.showPlanet.get() && sky.renderer().ready();
-        if (!drawAurora && !drawStars && uniforms != null) close();
-        if (!drawAurora && !drawStars && !drawPlanet) return main;
+        if (!drawHorizon && !drawAurora && !drawStars && uniforms != null) close();
+        if (!drawHorizon && !drawAurora && !drawStars && !drawPlanet) return main;
 
         var pass = graph.addPass("custom sky layers");
         target = pass.readsAndWrites(main);
@@ -206,15 +249,17 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
     @Override public void run() {
         try {
             RenderTarget output = target.get();
-            if (drawStars || drawAurora) {
+            if (drawHorizon || drawStars || drawAurora) {
                 try {
                     upload(output);
                 } catch (RuntimeException error) {
+                    if (drawHorizon) fail(HORIZON, error);
                     if (drawStars) fail(STARS, error);
                     if (drawAurora) fail(AURORA, error);
                     close();
                 }
             }
+            if (drawHorizon && frameUniforms != null) draw(output, HORIZON);
             if (drawStars && frameUniforms != null) draw(output, STARS);
             if (drawPlanet) sky.renderer().render(output, camera, sky);
             if (drawAurora && frameUniforms != null) draw(output, AURORA);
@@ -262,6 +307,14 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
             data.putFloat(drawStars && stars.get() ? density.get().floatValue() * 0.01f : 0f)
                     .putFloat(drawStars && meteors.get() ? frequency.get().floatValue() : 0f)
                     .putFloat(brightness.get().floatValue() * 0.01f).putFloat(0f);
+            if (drawHorizon) {
+                float[] rgb = horizonRgb();
+                data.putFloat(rgb[0]).putFloat(rgb[1]).putFloat(rgb[2]).putFloat(1f);
+                data.putFloat((float) Math.toRadians(horizonHeight.get()));
+            } else {
+                data.putFloat(0f).putFloat(0f).putFloat(0f).putFloat(0f).putFloat(0f);
+            }
+            data.putFloat(0f).putFloat(0f).putFloat(0f);
             if (drawAurora) putColors(data);
         }
         frameUniforms = buffer;
@@ -294,18 +347,15 @@ public final class AuroraLayer implements AutoCloseable, Runnable {
     }
 
     private void fail(RenderPipeline pipeline, RuntimeException error) {
-        boolean isAurora = pipeline == AURORA;
-        if (!(isAurora ? auroraFailureLogged : starsFailureLogged)) {
-            String layer = isAurora ? "aurora" : "starfield";
+        boolean logged = pipeline == AURORA ? auroraFailureLogged
+                : pipeline == STARS ? starsFailureLogged : horizonFailureLogged;
+        if (!logged) {
+            String layer = pipeline == AURORA ? "aurora" : pipeline == STARS ? "starfield" : "horizon glow";
             LOG.error("CustomSky " + layer + " is disabled until resources reload because its shader or render pass failed.", error);
         }
-        if (isAurora) {
-            auroraFailed = true;
-            auroraFailureLogged = true;
-        } else {
-            starsFailed = true;
-            starsFailureLogged = true;
-        }
+        if (pipeline == AURORA) auroraFailed = auroraFailureLogged = true;
+        else if (pipeline == STARS) starsFailed = starsFailureLogged = true;
+        else horizonFailed = horizonFailureLogged = true;
     }
 
     @Override public void close() {
