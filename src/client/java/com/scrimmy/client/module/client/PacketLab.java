@@ -7,6 +7,7 @@ import com.scrimmy.client.module.Module;
 import com.scrimmy.client.packetlab.PacketLabChunkSizeLog;
 import com.scrimmy.client.packetlab.PacketLabSession;
 import com.scrimmy.client.packetlab.PacketLabSession.Stop;
+import com.scrimmy.client.packetlab.SideChannelScanner;
 import com.scrimmy.client.setting.ActionSetting;
 import com.scrimmy.client.setting.BooleanSetting;
 import com.scrimmy.client.setting.KeybindSetting;
@@ -16,6 +17,7 @@ import com.scrimmy.client.util.LocalCsvFiles;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
@@ -41,7 +43,11 @@ public final class PacketLab extends Module {
     private final PacketLabChunkSizeLog chunkSizeLog = new PacketLabChunkSizeLog();
     private final ActionSetting clearChunkSizeLog;
 
+    private final BooleanSetting sideChannelScanning;
+    private final BooleanSetting sideChannelRaw;
     private PacketLabSession session;
+    private Connection scanConnection;
+    private SideChannelScanner scanner;
     private boolean restoring, syncing, recordDown, markerDown;
 
     public PacketLab() {
@@ -61,14 +67,31 @@ public final class PacketLab extends Module {
                 .tooltip("Save the current rows in the PacketLab folder in the client run directory.");
         clearChunkSizeLog = add(new ActionSetting("clearChunkSizeLog", "Clear", chunkSizeLog::clear));
         clearChunkSizeLog.tooltip("Clear the recorded chunk size rows from memory.");
+        sideChannelScanning = add(new BooleanSetting("sideChannelScanner", "Side-channel scanner", false));
+        sideChannelScanning.tooltip("Analyze incoming play packets locally while PacketLab is enabled.");
+        sideChannelRaw = add(new BooleanSetting("sideChannelRawCsv", "Write raw CSV", false));
+        sideChannelRaw.tooltip("Append observed values to raw.csv while the scanner is active.");
     }
 
     @Override public void initialize() {
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> stop(Stop.DISCONNECT));
+        ClientPlayConnectionEvents.INIT.register((handler, client) -> {
+            scanConnection = handler.getConnection();
+            updateScanner();
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            if (scanConnection == handler.getConnection()) {
+                scanConnection = null;
+                updateScanner();
+            }
+            stop(Stop.DISCONNECT);
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             PacketLabSession current = session;
             stop(Stop.SHUTDOWN);
+            scanConnection = null;
+            updateScanner();
             if (current != null) current.awaitWriter();
+            if (scanner != null) scanner.await();
         });
     }
 
@@ -80,26 +103,32 @@ public final class PacketLab extends Module {
         syncRecording(session != null && session.recording());
         restoring = false;
         updateChunkSizeLogging();
+        updateScanner();
     }
 
     @Override protected void onEnable() {
         updateChunkSizeLogging();
+        updateScanner();
     }
 
     @Override protected void onDisable() {
         updateChunkSizeLogging();
+        updateScanner();
         stop(Stop.USER);
         recordDown = markerDown = false;
     }
 
     @Override protected void onSettingChanged(Setting<?> setting) {
         if (setting == chunkSizeLogging && !restoring) updateChunkSizeLogging();
+        if ((setting == sideChannelScanning || setting == sideChannelRaw) && !restoring) updateScanner();
         if (setting != recording || restoring || syncing) return;
         if (recording.get()) start(Minecraft.getInstance());
         else stop(Stop.USER);
     }
 
     @Override public void onTick(Minecraft client) {
+        if (sideChannelScanning.get() && scanConnection != null
+                && (scanner == null || !scanner.scanning(scanConnection))) updateScanner();
         if (session != null) {
             session.tick();
             if (!session.recording()) syncRecording(false);
@@ -138,6 +167,7 @@ public final class PacketLab extends Module {
     private void finished(PacketLabSession completed, Stop reason) {
         if (session != completed) return;
         completed.finish(reason);
+        if (scanner != null && scanner.scanning(scanConnection)) scanner.report();
         session = null;
         syncRecording(false);
         notice("PacketLab stopped", reason == Stop.USER ? "Log saved" : reason.detail, reason.warning);
@@ -160,6 +190,24 @@ public final class PacketLab extends Module {
     private static void notice(String status, String title, String detail, boolean warning) {
         IslandManager.postVisual(status, SOURCE, warning ? IslandQueue.Type.WARNING : IslandQueue.Type.INFO,
                 title, detail, warning ? IslandManager.WARNING_PRIORITY : IslandManager.INFO_PRIORITY, 4, 0, null);
+    }
+
+    private void updateScanner() {
+        if (restoring) return;
+        boolean wanted = enabled() && sideChannelScanning.get() && scanConnection != null;
+        if (scanner != null) {
+            if (wanted && scanner.scanning(scanConnection)) {
+                scanner.writeRaw(sideChannelRaw.get());
+                return;
+            }
+            scanner.stop();
+            if (!scanner.finished()) return;
+            scanner = null;
+        }
+        if (wanted) {
+            scanner = new SideChannelScanner(scanConnection, folder(Minecraft.getInstance()).resolve("sidechannels"),
+                    sideChannelRaw.get());
+        }
     }
 
     private void updateChunkSizeLogging() {

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.*;
 import com.scrimmy.client.module.visual.CustomSky;
 import com.scrimmy.client.module.visual.reflections.Reflections;
+import com.scrimmy.client.setting.BooleanSetting;
 import com.scrimmy.client.setting.GroupSetting;
 import java.util.HashMap;
 import com.scrimmy.client.config.*;
@@ -44,7 +45,7 @@ class ModuleSettingsTest {
                     if (!(setting instanceof GroupSetting))
                         assertTrue(controlsPerSection.merge(setting.group(), 1, Integer::sum) <= 6, module.name());
                 }
-            } else if (module instanceof PacketLab) assertEquals(8, module.settings().size());
+            } else if (module instanceof PacketLab) assertEquals(13, module.settings().size());
             else if (module instanceof LuckyRoll) assertEquals(8, module.settings().size());
             else if (!(module instanceof SoundFinder) && !(module instanceof ActivityLog))
                 assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : 6), module.name());
@@ -158,6 +159,23 @@ class ModuleSettingsTest {
         module.settings().forEach(setting -> SettingCodec.read(values, setting));
         module.endRestore();
         assertEquals(false, module.settings().stream().filter(setting -> setting.key().equals("recording")).findFirst().orElseThrow().get());
+    }
+    @Test void packetLabScannerTogglesDefaultOffAndRoundTripWhenEnabled() {
+        var module = new PacketLab();
+        var restored = new PacketLab();
+        var values = new JsonObject();
+        for (String key : List.of("sideChannelScanner", "sideChannelRawCsv")) {
+            var setting = (BooleanSetting) module.settings().stream().filter(s -> s.key().equals(key)).findFirst().orElseThrow();
+            assertFalse(setting.get());
+            setting.set(true);
+            SettingCodec.write(values, setting);
+        }
+        restored.beginRestore();
+        restored.settings().forEach(setting -> SettingCodec.read(values, setting));
+        restored.endRestore();
+        for (String key : List.of("sideChannelScanner", "sideChannelRawCsv")) {
+            assertEquals(true, restored.settings().stream().filter(s -> s.key().equals(key)).findFirst().orElseThrow().get());
+        }
     }
     @Test void tracerOriginDefaultsToCrosshairAndRestoresBothModes() {
         BlockESPModule module = new BlockESPModule();
