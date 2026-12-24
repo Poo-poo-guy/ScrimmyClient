@@ -15,6 +15,8 @@ import com.scrimmy.client.setting.Setting;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FogType;
 
@@ -43,7 +45,7 @@ public final class CustomSky extends Module {
     private boolean applyingPalette;
 
     public CustomSky() {
-        super("CustomSky", "A procedural ringed planet, aurora curtains, and stars", Category.VISUAL);
+        super("CustomSky", "A procedural ringed planet, aurora curtains, stars, and horizon glow", Category.VISUAL);
         group("skyControls", "Sky", true);
         add(aurora.stars);
         add(aurora.density);
@@ -52,6 +54,14 @@ public final class CustomSky extends Module {
         add(aurora.frequency);
         hideClouds = add(new BooleanSetting("hideClouds", "Hide clouds", true));
         hideClouds.tooltip("Keep vanilla clouds out of the sky.");
+
+        group("horizonControls", "Horizon", false);
+        add(aurora.horizon);
+        add(aurora.horizonMode);
+        add(aurora.horizonColor);
+        add(aurora.horizonIntensity);
+        add(aurora.horizonHeight);
+        add(aurora.horizonHaze);
 
         group("planetControls", "Planet", false);
         showPlanet = add(new BooleanSetting("showPlanet", "Planet", true));
@@ -103,6 +113,9 @@ public final class CustomSky extends Module {
     public boolean shouldRender(ClientLevel level, Camera camera) {
         if (!enabled() || level == null || !Level.OVERWORLD.equals(level.dimension())
                 || camera.getFluidInCamera() != FogType.NONE) return false;
+        // Blindness and darkness need vanilla's sky and fog, or a glow would cut through them.
+        if (camera.entity() instanceof LivingEntity living
+                && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS))) return false;
         if (!aurora.blockedByIris()) return true;
         renderer.close();
         return false;

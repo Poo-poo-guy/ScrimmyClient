@@ -68,9 +68,10 @@ vec3 sampleAuroraCurtains(vec3 direction) {
 
 #ifdef REFLECT_CUSTOM_SKY
 #moj_import <scrimmyclient:sky_stars.glsl>
+#moj_import <scrimmyclient:horizon.glsl>
 
 // Use the same directional shaders as the sky passes. The analytic planet stays in the sky pass.
 vec3 sampleCustomSkyColor(vec3 direction) {
-    return sampleAuroraCurtains(direction) + sampleSkyStars(direction);
+    return sampleHorizonGlow(direction) + sampleAuroraCurtains(direction) + sampleSkyStars(direction);
 }
 #endif
