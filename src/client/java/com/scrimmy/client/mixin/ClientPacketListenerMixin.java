@@ -40,6 +40,7 @@ abstract class ClientPacketListenerMixin {
     @Inject(method = "handleLevelChunkWithLight", at = @At("TAIL"))
     private void scrimmy$chunkChanged(ClientboundLevelChunkWithLightPacket packet, CallbackInfo ci) {
         PacketLab.recordChunkSize(packet);
+        PacketLab.recordPalette(packet);
         Basefinding module = ScrimmyClient.MODULES.find(Basefinding.class);
         if (module != null && module.scanner != null)
             module.scanner.changed(Minecraft.getInstance().level, packet.getX(), packet.getZ());

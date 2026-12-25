@@ -5,6 +5,7 @@ import com.scrimmy.client.island.IslandQueue;
 import com.scrimmy.client.module.Category;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.packetlab.PacketLabChunkSizeLog;
+import com.scrimmy.client.packetlab.PacketLabPaletteLog;
 import com.scrimmy.client.packetlab.PacketLabSession;
 import com.scrimmy.client.packetlab.PacketLabSession.Stop;
 import com.scrimmy.client.packetlab.SideChannelScanner;
@@ -33,6 +34,8 @@ public final class PacketLab extends Module {
     private static final String CHUNK_SIZE_STATUS = "PacketLab:chunkSizeLog";
     // The chunk handler and module controls both run on the client thread.
     private static PacketLabChunkSizeLog activeChunkSizeLog;
+    private static PacketLabPaletteLog activePaletteLog;
+    private static final String PALETTE_STATUS = "PacketLab:paletteLog";
     private final BooleanSetting recording = add(new BooleanSetting("recording", "Recording", false));
     private final NumberSetting farDistance = add(new NumberSetting("farDistance", "Far distance (blocks)", 160, 1, 4096, 1));
     private final NumberSetting maxSize = add(new NumberSetting("maxLogSize", "Max log size (MB)", 50, 1, 500, 1));
@@ -42,6 +45,9 @@ public final class PacketLab extends Module {
     private final BooleanSetting chunkSizeLogging = add(new BooleanSetting("chunkSizeLog", "Chunk size log", false));
     private final PacketLabChunkSizeLog chunkSizeLog = new PacketLabChunkSizeLog();
     private final ActionSetting clearChunkSizeLog;
+    private final BooleanSetting paletteLogging;
+    private final PacketLabPaletteLog paletteLog = new PacketLabPaletteLog();
+    private final ActionSetting clearPaletteLog;
 
     private final BooleanSetting sideChannelScanning;
     private final BooleanSetting sideChannelRaw;
@@ -67,6 +73,12 @@ public final class PacketLab extends Module {
                 .tooltip("Save the current rows in the PacketLab folder in the client run directory.");
         clearChunkSizeLog = add(new ActionSetting("clearChunkSizeLog", "Clear", chunkSizeLog::clear));
         clearChunkSizeLog.tooltip("Clear the recorded chunk size rows from memory.");
+        paletteLogging = add(new BooleanSetting("paletteLog", "Palette log", false));
+        paletteLogging.tooltip("Record which blocks each received chunk section lists and which it uses.");
+        add(new ActionSetting("exportPaletteLog", "Export palette log", this::exportPaletteLog))
+                .tooltip("Save the current palette rows in the PacketLab folder.");
+        clearPaletteLog = add(new ActionSetting("clearPaletteLog", "Clear palette log", paletteLog::clear));
+        clearPaletteLog.tooltip("Clear the recorded palette rows from memory.");
         sideChannelScanning = add(new BooleanSetting("sideChannelScanner", "Side-channel scanner", false));
         sideChannelScanning.tooltip("Analyze incoming play packets locally while PacketLab is enabled.");
         sideChannelRaw = add(new BooleanSetting("sideChannelRawCsv", "Write raw CSV", false));
@@ -103,16 +115,19 @@ public final class PacketLab extends Module {
         syncRecording(session != null && session.recording());
         restoring = false;
         updateChunkSizeLogging();
+        updatePaletteLogging();
         updateScanner();
     }
 
     @Override protected void onEnable() {
         updateChunkSizeLogging();
+        updatePaletteLogging();
         updateScanner();
     }
 
     @Override protected void onDisable() {
         updateChunkSizeLogging();
+        updatePaletteLogging();
         updateScanner();
         stop(Stop.USER);
         recordDown = markerDown = false;
@@ -120,6 +135,7 @@ public final class PacketLab extends Module {
 
     @Override protected void onSettingChanged(Setting<?> setting) {
         if (setting == chunkSizeLogging && !restoring) updateChunkSizeLogging();
+        if (setting == paletteLogging && !restoring) updatePaletteLogging();
         if ((setting == sideChannelScanning || setting == sideChannelRaw) && !restoring) updateScanner();
         if (setting != recording || restoring || syncing) return;
         if (recording.get()) start(Minecraft.getInstance());
@@ -220,7 +236,20 @@ public final class PacketLab extends Module {
         if (level != null) activeChunkSizeLog.record(level, packet);
     }
 
+    private void updatePaletteLogging() {
+        activePaletteLog = enabled() && paletteLogging.get() ? paletteLog : null;
+    }
+
+    public static void recordPalette(ClientboundLevelChunkWithLightPacket packet) {
+        if (activePaletteLog == null) return;
+        var level = Minecraft.getInstance().level;
+        if (level != null) activePaletteLog.record(level, packet.getX(), packet.getZ());
+    }
+
     public String actionLabel(ActionSetting setting) {
+        if (setting == clearPaletteLog) {
+            return "Clear palette log (" + paletteLog.size() + (paletteLog.full() ? " rows, full)" : " rows)");
+        }
         return setting == clearChunkSizeLog ? "Clear (" + chunkSizeLog.size() + " rows)" : setting.label();
     }
 
@@ -230,6 +259,15 @@ public final class PacketLab extends Module {
             notice(CHUNK_SIZE_STATUS, "Chunk size log exported", file.getFileName().toString(), false);
         } catch (IOException | RuntimeException error) {
             notice(CHUNK_SIZE_STATUS, "Chunk size export failed", "Could not write the CSV file", true);
+        }
+    }
+
+    private void exportPaletteLog() {
+        try {
+            Path file = paletteLog.export(folder(Minecraft.getInstance()));
+            notice(PALETTE_STATUS, "Palette log exported", file.getFileName().toString(), false);
+        } catch (IOException | RuntimeException error) {
+            notice(PALETTE_STATUS, "Palette export failed", "Could not write the CSV file", true);
         }
     }
 
