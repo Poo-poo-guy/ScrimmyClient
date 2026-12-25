@@ -7,48 +7,98 @@ uniform sampler2D Reflection;
 in vec2 screenUv;
 out vec4 fragColor;
 
-vec4 upsample(vec2 uv, float depth) {
-    ivec2 fullSize = textureSize(SceneDepth, 0);
-    ivec2 layerSize = textureSize(Reflection, 0);
-    if (all(equal(fullSize, layerSize))) return texture(Reflection, uv);
+float hashCell(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
 
-    vec2 cell = uv * vec2(layerSize) - 0.5;
-    ivec2 lower = ivec2(floor(cell));
-    vec2 fraction = fract(cell);
-    vec3 point = viewPosition(uv, depth);
-    float tolerance = max(0.055, abs(point.z) * 0.020);
-    vec4 result = vec4(0.0);
-    float total = 0.0;
-    for (int y = 0; y <= 1; ++y) {
-        for (int x = 0; x <= 1; ++x) {
-            ivec2 tap = clamp(lower + ivec2(x, y), ivec2(0), layerSize - 1);
-            vec2 tapUv = (vec2(tap) + 0.5) / vec2(layerSize);
-            ivec2 fullPixel = ivec2(tapUv * vec2(fullSize));
-            float tapDepth = texelFetch(SceneDepth, fullPixel, 0).r;
-            if (tapDepth >= SkyDepth) continue;
-            vec3 tapPoint = viewPosition((vec2(fullPixel) + 0.5) / vec2(fullSize), tapDepth);
-            float dz = abs(tapPoint.z - point.z);
-            float weight = (x == 0 ? 1.0 - fraction.x : fraction.x)
-                    * (y == 0 ? 1.0 - fraction.y : fraction.y)
-                    * (1.0 - smoothstep(tolerance * 0.4, tolerance, dz));
-            vec4 value = texelFetch(Reflection, tap, 0);
-            result += vec4(value.rgb * value.a, value.a) * weight;
-            total += weight;
-        }
+float groundNoise(vec2 p, float period) {
+    vec2 cell = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hashCell(mod(cell, period));
+    float b = hashCell(mod(cell + vec2(1, 0), period));
+    float c = hashCell(mod(cell + vec2(0, 1), period));
+    float d = hashCell(mod(cell + 1.0, period));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Small concentric rings from drops, one possible drop in each two block cell.
+vec2 rainRings(vec2 ground) {
+    float seconds = CameraTime.w * 80.0;
+    float density = mix(0.30, 0.85, Weather.x);
+    vec2 slope = vec2(0.0);
+    for (int layer = 0; layer < 2; ++layer) {
+        vec2 p = ground * 0.5 + float(layer) * 0.5;
+        vec2 cell = mod(floor(p), 2048.0) + float(layer) * 37.0;
+        if (hashCell(cell) > density) continue;
+        float phase = fract(seconds * 0.8 + hashCell(cell + 11.0));
+        vec2 center = floor(p) + 0.3 + 0.4 * vec2(hashCell(cell + 3.0), hashCell(cell + 7.0));
+        vec2 delta = (p - center) * 2.0;
+        float d = length(delta);
+        float x = d - phase * 0.6;
+        float fade = (1.0 - phase) * (1.0 - phase);
+        slope += delta / max(d, 0.001) * sin(x * 48.0) * exp(-x * x * 160.0) * fade;
     }
-    if (result.a < 1e-5) return vec4(0.0);
-    return vec4(result.rgb / result.a, result.a / max(0.55, total));
+    return slope;
+}
+
+// Larger rings that spread from the player's steps and landings.
+vec2 stepRings(vec3 world) {
+    vec2 slope = vec2(0.0);
+    for (int i = 0; i < 4; ++i) {
+        vec4 drop = Drops[i];
+        if (drop.w < 0.0 || abs(mod(world.y - drop.y + 2048.0, 4096.0) - 2048.0) > 0.3) continue;
+        vec2 delta = mod(world.xz - drop.xz + 2048.0, 4096.0) - 2048.0;
+        float d = length(delta);
+        float x = d - drop.w * 2.2;
+        float fade = max(0.0, 1.0 - drop.w / 1.8);
+        slope += delta / max(d, 0.001) * sin(x * 20.0) * exp(-x * x * 3.0) * fade * fade;
+    }
+    return slope;
 }
 
 void main() {
     vec4 base = texture(SceneColor, screenUv);
-    float depth = texture(SceneDepth, screenUv).r;
     fragColor = base;
+    ivec2 size = textureSize(SceneDepth, 0);
+    ivec2 pixel = ivec2(screenUv * vec2(size));
+    float depth = texelFetch(SceneDepth, pixel, 0).r;
     if (depth >= SkyDepth) return;
-    vec4 layer = upsample(screenUv, depth);
+    vec3 point = viewPosition((vec2(pixel) + 0.5) / vec2(size), depth);
+    float distanceToEye = length(point);
+    float fade = 1.0 - smoothstep(Trace.x * 0.7, Trace.x, distanceToEye);
+    if (fade <= 0.0 || !facesUp(pixel, size, point)) return;
+
+    vec3 world = transpose(mat3(View)) * point + CameraTime.xyz;
+    vec2 slope = vec2(0.0);
+    if (Trace.w > 0.5) {
+        float near = 1.0 - smoothstep(14.0, 40.0, distanceToEye);
+        if (near > 0.0) slope = (rainRings(world.xz) + stepRings(world) * 0.7) * near;
+    }
+    vec3 bend = mat3(View) * vec3(slope.x, 0.0, slope.y);
+    vec2 uv = screenUv + bend.xy * 0.045 / (1.0 + distanceToEye * 0.12);
+    vec4 layer = texture(Reflection, clamp(uv, vec2(0.001), vec2(0.999)));
     if (layer.a <= 0.0) return;
-    float damp = sqrt(layer.a) * 0.16;
-    float luma = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 wetBase = mix(vec3(luma), base.rgb, 1.0 + damp * 0.65) * (1.0 - damp);
-    fragColor = vec4(mix(clamp(wetBase, 0.0, 1.0), layer.rgb, layer.a), base.a);
+
+    float patchNoise = 0.72 * groundNoise(world.xz * 0.25, 1024.0) + 0.28 * groundNoise(world.xz, 4096.0);
+    float gloss = 1.0 - Material.y * 0.7 * (1.0 - smoothstep(0.38, 0.66, patchNoise));
+    float cosTheta = clamp(dot(-point / distanceToEye, mat3(View) * vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
+    float grazing = pow(1.0 - cosTheta, 3.0);
+    float amount = Material.x * fade;
+    float mirror = amount * gloss * mix(0.55, 0.96, grazing);
+
+    // Darken the block but keep its texture, then lay the reflection over it.
+    vec3 wet = base.rgb * (1.0 - Material.w * 0.8 * amount) * (1.0 - mirror * 0.45);
+    float glint = dot(slope, vec2(0.6, 0.8));
+    vec3 reflected = layer.rgb * max(0.0, 1.0 + glint * 1.4) * 1.45;
+    // Ring crests catch the light of the horizon, so they show even over a dark patch of sky.
+    vec4 level = Projection * vec4(mat3(View) * normalize((transpose(mat3(View)) * point) * vec3(1.0, 0.0, 1.0) + vec3(1e-5, 0.0, 0.0)), 0.0);
+    float horizonY = level.w > 0.0 ? level.y / level.w * 0.5 + 0.5 : 0.5;
+    vec3 light = texture(Reflection, vec2(uv.x, clamp(horizonY - 0.05, 0.001, 0.999))).rgb;
+    vec3 color = wet + reflected * mirror + light * max(0.0, glint) * 0.5 * amount;
+    // Break up banding in the dark gradients.
+    color += (hashCell(gl_FragCoord.xy) - 0.5) / 255.0;
+    fragColor = vec4(clamp(color, 0.0, 1.0), base.a);
 }

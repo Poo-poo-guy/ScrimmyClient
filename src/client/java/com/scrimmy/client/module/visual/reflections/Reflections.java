@@ -24,36 +24,39 @@ public final class Reflections extends Module {
     private static final Logger LOG = LogUtils.getLogger();
     private static Reflections active;
 
-    final NumberSetting intensity, wetness, roughness, fresnel, distance;
-    final BooleanSetting sides, ripples, skyTint;
+    private static final double DROP_SECONDS = 1.8;
+
+    final NumberSetting strength, darkness, puddles, blur, reach;
+    final BooleanSetting ripples;
     final ModeSetting quality;
+
+    // Ripples left by the player's steps and landings: x, y, z, and start time in seconds.
+    private final double[][] drops = new double[4][4];
+    private int nextDrop;
+    private boolean wasOnGround;
 
     private ReflectionRenderer renderer;
     private MethodHandle shaderPackActive;
 
     public Reflections() {
-        super("Reflections", "Add wet-surface reflections to the world", Category.VISUAL);
-        intensity = percent("intensity", "Intensity (%)", 65);
-        wetness = percent("wetness", "Wetness (%)", 67);
-        distance = add(new NumberSetting("maxDistance", "Max distance (blocks)", 36, 8, 72, 1));
+        super("Reflections", "Turn the ground into a glossy wet mirror", Category.VISUAL);
+        strength = percent("strength", "Strength (%)", 90);
+        reach = add(new NumberSetting("reach", "Max distance (blocks)", 192, 32, 256, 8));
         quality = add(new ModeSetting("quality", "Quality", "Medium", "Low", "Medium", "High", "Ultra"));
-        intensity.tooltip("Set the strength of the reflected layer.");
-        wetness.tooltip("Set how much of the surface is covered by puddles.");
-        distance.tooltip("Set how far from the camera the effect can reach.");
+        strength.tooltip("Set how strongly the ground mirrors the world and sky.");
+        reach.tooltip("Set how far from the camera the effect can reach.");
         quality.tooltip("Adjust reflection resolution, ray steps, and blur samples.");
 
-        group("surface", "Surface finish", false);
+        group("surface", "Surface finish", true);
         settings().getLast().tooltip("Adjust the look of the wet surface.");
-        roughness = percent("roughness", "Roughness (%)", 35);
-        fresnel = percent("fresnel", "Fresnel strength (%)", 85);
-        sides = add(new BooleanSetting("sideFaces", "Side face reflections", false));
+        darkness = percent("darkness", "Darkness (%)", 50);
+        blur = percent("blur", "Blur (%)", 45);
+        puddles = percent("puddles", "Puddles (%)", 30);
         ripples = add(new BooleanSetting("ripples", "Ripples", true));
-        skyTint = add(new BooleanSetting("skyTint", "Tint from sky color", true));
-        roughness.tooltip("Soften reflections of objects farther from the puddle.");
-        fresnel.tooltip("Make reflections stronger when viewed at a shallow angle.");
-        sides.tooltip("Add a faint reflection to vertical faces.");
-        ripples.tooltip("Add gentle ripples that strengthen in rain.");
-        skyTint.tooltip("Blend the local sky hue into the reflection.");
+        darkness.tooltip("Darken the ground under the reflection. Lower values show more texture.");
+        blur.tooltip("Stretch and soften the reflection.");
+        puddles.tooltip("Break the wet coat into glossy and dull patches. Zero is an even mirror.");
+        ripples.tooltip("Rain drop rings, plus rings where you step and land.");
     }
 
     private NumberSetting percent(String key, String label, int value) {
@@ -106,13 +109,40 @@ public final class Reflections extends Module {
                 return;
             }
         }
-        if (intensity.get() == 0 || wetness.get() == 0 || gameRenderer.isPanoramicMode()) return;
+        if (strength.get() == 0 || gameRenderer.isPanoramicMode()) return;
         try {
             if (renderer == null) renderer = new ReflectionRenderer();
+            trackSteps(gameRenderer, partialTick);
             renderer.draw(this, gameRenderer, projection, view, partialTick);
         } catch (RuntimeException | LinkageError error) {
             fail("The reflection pipeline is unavailable.", error);
         }
+    }
+
+    private void trackSteps(GameRenderer gameRenderer, float partialTick) {
+        var player = gameRenderer.getMinecraft().player;
+        if (player == null) return;
+        boolean onGround = player.onGround() && !player.isSpectator();
+        if (onGround) {
+            var pos = player.getPosition(partialTick);
+            double[] last = drops[(nextDrop + drops.length - 1) % drops.length];
+            if (!wasOnGround || Math.hypot(pos.x - last[0], pos.z - last[2]) > 1.8) {
+                drops[nextDrop] = new double[] {pos.x, pos.y, pos.z, System.nanoTime() * 1.0e-9};
+                nextDrop = (nextDrop + 1) % drops.length;
+            }
+        }
+        wasOnGround = onGround;
+    }
+
+    /** Age in seconds of a step ripple, or -1 when the slot has nothing to draw. */
+    float dropAge(int slot) {
+        if (drops[slot][3] == 0) return -1f;
+        double age = System.nanoTime() * 1.0e-9 - drops[slot][3];
+        return age < DROP_SECONDS ? (float) age : -1f;
+    }
+
+    double[] drop(int slot) {
+        return drops[slot];
     }
 
     private void fail(String message, Throwable error) {
