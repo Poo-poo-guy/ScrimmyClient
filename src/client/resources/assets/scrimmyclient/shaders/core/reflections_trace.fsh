@@ -65,7 +65,7 @@ vec4 raymarch(vec3 origin, vec3 dir, float limit, out float travelled) {
             vec2 hitUv;
             if (projectRay(hit, hitUv)) {
                 float hitGap = depthGap(hitUv, hit);
-                float thickness = max(0.12 + abs(hit.z) * 0.012, min((travel - previous) * 0.2, 1.0));
+                float thickness = max(0.45 + abs(hit.z) * 0.012, min((travel - previous) * 0.2, 1.0));
                 if (hitGap >= 0.0 && hitGap <= thickness && high >= 0.16) {
                     travelled = high;
                     float confidence = smoothstep(0.0, 0.08, screenEdge(hitUv))
@@ -97,7 +97,8 @@ void main() {
     float travelled;
     float limit = clamp(distanceToEye * 2.0 + 24.0, 32.0, 192.0);
     vec4 hit = raymarch(point + normal * (0.03 + distanceToEye * 0.002), dir, limit, travelled);
-    vec3 reflected = hit.a < 1.0 ? mix(skyColor(dir), hit.rgb, hit.a) : hit.rgb;
+    // Only the sky is brightened. Mirrored mobs and blocks keep their true color.
+    vec3 reflected = hit.a < 1.0 ? mix(skyColor(dir) * 1.25, hit.rgb, hit.a) : hit.rgb;
     float spread = mix(1.0, clamp(travelled / 24.0, 0.0, 1.0), hit.a);
     fragColor = vec4(reflected, 0.1 + 0.9 * spread);
 }
