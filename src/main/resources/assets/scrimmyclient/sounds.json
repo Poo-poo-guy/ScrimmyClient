@@ -8,5 +8,15 @@
     "sounds": [
       { "name": "scrimmyclient:aula_click1", "preload": true }
     ]
+  },
+  "soft_keys_on": {
+    "sounds": [
+      { "name": "scrimmyclient:soft_keys_on", "preload": true }
+    ]
+  },
+  "soft_keys_off": {
+    "sounds": [
+      { "name": "scrimmyclient:soft_keys_off", "preload": true }
+    ]
   }
 }
