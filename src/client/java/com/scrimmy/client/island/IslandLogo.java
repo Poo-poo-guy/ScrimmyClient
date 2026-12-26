@@ -18,20 +18,23 @@ import org.joml.Matrix3x2f;
 public final class IslandLogo implements GuiElementRenderState {
     public static final Identifier ID=Identifier.fromNamespaceAndPath("scrimmyclient","textures/gui/scrimmy_logo.png");
     private final Matrix3x2f pose=new Matrix3x2f();
+    private final Identifier id;
     private TextureSetup texture;
     private ScreenRectangle viewport;
     private float width,height;
     private int color;
     public float aspect=1;
     public boolean ready;
+    public IslandLogo() { this(ID); }
+    public IslandLogo(Identifier id) { this.id=id; }
     public void prepare() {
         ready=false;
         Minecraft mc=Minecraft.getInstance();
-        var resource=mc.getResourceManager().getResource(ID);
+        var resource=mc.getResourceManager().getResource(id);
         if(resource.isEmpty()) return;
         try(var stream=resource.get().open(); var image=NativeImage.read(stream)) {
             aspect=(float)image.getWidth()/image.getHeight();
-            var loaded=mc.getTextureManager().getTexture(ID);
+            var loaded=mc.getTextureManager().getTexture(id);
             texture=TextureSetup.singleTexture(loaded.getTextureView(),RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             ready=true;
         } catch(Exception ignored) { texture=null; }

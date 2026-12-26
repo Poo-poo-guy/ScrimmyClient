@@ -49,6 +49,11 @@ public final class IslandReels {
     }
 
     void draw(GuiGraphics g, float y, float opacity, double now, ScreenRectangle viewport) {
+        draw(g, y, 6, opacity, now, viewport);
+    }
+
+    /** Travel is how far a label moves before the next one takes its place. */
+    void draw(GuiGraphics g, float y, float travel, float opacity, double now, ScreenRectangle viewport) {
         float x = 0;
         for (int i = 0; i < reels.length; i++) {
             var reel = labels[i];
@@ -57,9 +62,9 @@ public final class IslandReels {
             double position = last * (.72 * Easing.OUT_CUBIC.apply(t) + .28 * t);
             int index = Math.min(last, (int) position);
             float offset = (float) (position - index);
-            reel[index].draw(g, x, y - 6 * offset, GlassStyle.alpha(GlassStyle.TEXT, opacity * (1 - offset)), viewport);
+            reel[index].draw(g, x, y - travel * offset, GlassStyle.alpha(GlassStyle.TEXT, opacity * (1 - offset)), viewport);
             if (index < last && offset > 0) {
-                reel[index + 1].draw(g, x, y + 6 * (1 - offset), GlassStyle.alpha(GlassStyle.TEXT, opacity * offset), viewport);
+                reel[index + 1].draw(g, x, y + travel * (1 - offset), GlassStyle.alpha(GlassStyle.TEXT, opacity * offset), viewport);
             }
             x += reelWidth(reel) + GAP;
         }

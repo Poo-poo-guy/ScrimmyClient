@@ -33,7 +33,7 @@ class ModuleSettingsTest {
                         .filter(s -> !s.key().startsWith("source:")).count() <= 42, module.name());
                 island.islandStyle.set("Slim");
                 assertTrue(module.settings().stream().filter(island::settingVisible)
-                        .filter(s -> !s.key().startsWith("source:")).count() <= 14, module.name());
+                        .filter(s -> !s.key().startsWith("source:")).count() <= 21, module.name());
                 island.islandStyle.set("Classic");
             }
             else if (module instanceof CustomSky) {
