@@ -45,7 +45,7 @@ class ModuleSettingsTest {
                     if (!(setting instanceof GroupSetting))
                         assertTrue(controlsPerSection.merge(setting.group(), 1, Integer::sum) <= 6, module.name());
                 }
-            } else if (module instanceof PacketLab) assertEquals(16, module.settings().size());
+            } else if (module instanceof PacketLab) assertEquals(25, module.settings().size());
             else if (module instanceof LuckyRoll) assertEquals(8, module.settings().size());
             else if (!(module instanceof SoundFinder) && !(module instanceof ActivityLog))
                 assertTrue(module.settings().size() <= (module instanceof BlockESPModule ? 13 : 6), module.name());
