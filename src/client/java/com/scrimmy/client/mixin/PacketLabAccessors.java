@@ -1,6 +1,7 @@
 package com.scrimmy.client.mixin;
 
 import io.netty.channel.Channel;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.core.Vec3i;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
@@ -36,6 +37,11 @@ public final class PacketLabAccessors {
     @Mixin(ClientboundRotateHeadPacket.class)
     public interface RotateHead {
         @Accessor("entityId") int packetLab$entityId();
+    }
+
+    @Mixin(LevelChunkSection.class)
+    public interface SectionCount {
+        @Accessor("nonEmptyBlockCount") short packetLab$nonEmptyBlockCount();
     }
 
     @Mixin(ClientboundSetCameraPacket.class)

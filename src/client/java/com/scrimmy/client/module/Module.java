@@ -35,9 +35,10 @@ public abstract class Module {
         setting.onChange(() -> { onSettingChanged(setting); onChange.run(); });
         return setting;
     }
-    protected void group(String key, String label, boolean open) {
+    protected GroupSetting group(String key, String label, boolean open) {
         currentGroup = null;
         currentGroup = add(new GroupSetting(key, label, open));
+        return currentGroup;
     }
     protected void onSettingChanged(Setting<?> setting) {}
     protected void changed() { onChange.run(); }

@@ -42,6 +42,7 @@
     "PacketLabAccessors$LookAt",
     "PacketLabAccessors$VectorWaypoint",
     "PacketLabAccessors$ChunkWaypoint",
+    "PacketLabAccessors$SectionCount",
     "SeedLabNoiseGeneratorAccess",
     "SeedLabCarverConfigurationAccess",
     "SeedLabPredictionAccess",
