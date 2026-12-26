@@ -3,13 +3,22 @@ package com.scrimmy.client.notification;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 
-/** Unregistered client-only handles. SoundManager resolves the unchanged JSON assets by identifier. */
+import java.util.EnumMap;
+import java.util.Map;
+
+/** Unregistered client-only handles. SoundManager resolves the JSON assets by identifier. */
 public final class ClientNotificationSounds {
-    public static final Identifier AUDIO = Identifier.fromNamespaceAndPath("scrimmyclient", "sounds/aula_click1.ogg");
-    public static final SoundEvent ON = sound("notification_on");
-    public static final SoundEvent OFF = sound("notification_off");
+    private static final Map<ToggleSound, SoundEvent> ON = new EnumMap<>(ToggleSound.class);
+    private static final Map<ToggleSound, SoundEvent> OFF = new EnumMap<>(ToggleSound.class);
+    static {
+        for (ToggleSound sound : ToggleSound.values()) {
+            ON.put(sound, event(sound.onEvent));
+            OFF.put(sound, event(sound.offEvent));
+        }
+    }
     private ClientNotificationSounds() {}
-    private static SoundEvent sound(String name) {
+    public static SoundEvent get(ToggleSound sound, boolean enabled) { return (enabled ? ON : OFF).get(sound); }
+    private static SoundEvent event(String name) {
         return SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("scrimmyclient", name));
     }
 }

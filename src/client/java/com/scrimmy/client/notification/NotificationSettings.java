@@ -20,10 +20,12 @@ public final class NotificationSettings {
     public final NumberSetting cornerRadius = new NumberSetting("notificationsCornerRadius", "Corner Radius", -1, -1, 26, 1);
     public final BooleanSetting accentTint = new BooleanSetting("notificationsAccentTint", "Accent Tint", true);
     public final BooleanSetting sound = new BooleanSetting("notificationsSound", "Sound", true);
+    public final ModeSetting soundType = new ModeSetting("notificationsSoundType", "Sound Type",
+            ToggleSound.SOFT_KEYS.label, ToggleSound.labels());
     public final NumberSetting volume = new NumberSetting("notificationsVolume", "Volume", .25, 0, 1, .05);
     public final BooleanSetting pitchVariation = new BooleanSetting("notificationsPitchVariation", "Pitch Variation", true);
     private final List<Setting<?>> settings = List.of(section, enabled, style, position, duration, source, opacity, cornerRadius, accentTint,
-            sound, volume, pitchVariation);
+            sound, soundType, volume, pitchVariation);
 
     public NotificationSettings() {
         section.tooltip("Expand notification settings inside ScrimmyClient+.");
@@ -35,13 +37,15 @@ public final class NotificationSettings {
         opacity.tooltip("Background opacity in glass mode; solid mode remains opaque.");
         cornerRadius.tooltip("Auto (-1): global radius for Card, fully rounded Pill. Values 0–26 override both.");
         accentTint.tooltip("Use the accent color for the enabled state.");
-        sound.tooltip("Play a UI click for a new notification or visible enabled/disabled change.");
+        sound.tooltip("Play a sound for a new notification or visible enabled/disabled change.");
+        soundType.tooltip("Choose which sound plays when a module turns on or off.");
         volume.tooltip("Notification sound volume, multiplied by Minecraft's master and UI volumes.");
-        pitchVariation.tooltip("Slightly vary each click's pitch; disabled clicks always sound lower.");
+        pitchVariation.tooltip("Slightly vary the pitch each time.");
         for (int i = 1; i < settings.size(); i++) settings.get(i).group(section);
     }
     public List<Setting<?>> settings() { return settings; }
     public ToastStyle selectedStyle() { return style.get().equals("Pill") ? ToastStyle.PILL : ToastStyle.CARD; }
+    public ToggleSound selectedSound() { return ToggleSound.byLabel(soundType.get()); }
     public int radius(ToastStyle style, int globalRadius) {
         int radius = cornerRadius.get().intValue();
         if (radius < 0) radius = style == ToastStyle.PILL ? style.height() / 2 : Math.min(15, globalRadius);

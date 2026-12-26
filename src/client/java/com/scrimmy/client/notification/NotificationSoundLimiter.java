@@ -10,8 +10,8 @@ public final class NotificationSoundLimiter {
         playedTick = tick;
         return true;
     }
-    public static float pitch(boolean enabled, boolean variation, float sample) {
-        float base = enabled ? 1.0f : .82f;
+    public static float pitch(boolean enabled, float offPitch, boolean variation, float sample) {
+        float base = enabled ? 1.0f : offPitch;
         return base + (variation ? (Math.clamp(sample, 0, 1) * 2 - 1) * .035f : 0);
     }
 }

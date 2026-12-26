@@ -106,6 +106,12 @@ an audible client-tick event, never in the notification render path. Resource
 availability is checked during reload, and Minecraft preloads/caches the recording.
 There is no per-toggle file loading.
 
+### Selectable sounds
+
+`Sound Type` picks Soft Keys (default, separate ON and OFF recordings) or Aula Click.
+To add a sound: add its `.ogg` files under `assets/scrimmyclient/sounds`, add two
+events to `sounds.json`, and add one line to `ToggleSound`.
+
 ### Bundled recording
 
 The single supplied file is `assets/scrimmyclient/sounds/aula_click1.ogg`:
