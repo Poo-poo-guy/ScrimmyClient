@@ -170,3 +170,13 @@ retargeting after an idle change during a notification. The full offline Gradle
 Loom plugin; the project also requires Java 25, which is not installed here.
 No live weather request or interactive Minecraft validation was performed for
 the idle-fit change.
+
+## Slim strip
+
+Island Style "Slim" is a small strip at the top center: the logo, a divider, then
+live readouts (FPS by default; Ping, Clock, Coordinates and Totems are optional).
+A message replaces the readouts and the strip stretches to fit it, with the dot
+colour showing the message type and a thin bar for progress. It has its own HUD
+editor position ("Island Strip"). Clock format follows the Classic setting.
+The logo uses `textures/gui/scrimmy_mark.png`, a cropped and downscaled copy of
+the full logo so it stays smooth at strip size.

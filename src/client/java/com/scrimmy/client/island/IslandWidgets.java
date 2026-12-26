@@ -24,6 +24,8 @@ public final class IslandWidgets {
     private int revision = -1;
     private final IslandWeather weather = new IslandWeather();
     public IslandWidgets(Island module) { this.module=module; }
+    /** Current readout for a widget, or null while it has nothing to show. */
+    String text(int index) { return available[index] ? values[index] : null; }
     public void cancelWeather() { weather.cancel(); }
     public void joined(Object level,double now) { world=level; joined=now; }
     public void disconnected() { weather.cancel(); joined=-1; world=null; peekUntil=0; }
@@ -33,7 +35,7 @@ public final class IslandWidgets {
         boolean down=key>=32 && mc.screen==null && GLFW.glfwGetKey(mc.getWindow().handle(),key)==GLFW.GLFW_PRESS;
         if(down && !keyDown) peekUntil=now+2;
         keyDown=down;
-        boolean lookup=module.enabled() && world!=null && module.widgets[8].get() && module.allowWeather.get() && module.weatherSource.get().equals("Real world");
+        boolean lookup=module.enabled() && !module.slim() && world!=null && module.widgets[8].get() && module.allowWeather.get() && module.weatherSource.get().equals("Real world");
         weather.tick(lookup,module.location.get(),module.weatherRefresh.get()*60,now);
         boolean reload=revision!=ClientFonts.revision();
         if(now<sampled && !reload) return; sampled=now+.25;

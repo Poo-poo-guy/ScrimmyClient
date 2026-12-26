@@ -36,8 +36,10 @@ public final class Island extends Module {
     public final IslandRenderer renderer = new IslandRenderer(this);
     public final SlimIslandRenderer slimRenderer = new SlimIslandRenderer(this);
     public final BooleanSetting slimHideIdle;
-    public final ModeSetting slimWidth;
-    public final NumberSetting slimOffset, slimSpeed, slimRoundness;
+    /** Widget indices offered on the Slim strip, in the order they appear. */
+    public static final int[] STRIP_ITEMS = {1, 2, 0, 3, 7};
+    public final BooleanSetting[] stripItems = new BooleanSetting[STRIP_ITEMS.length];
+    public final NumberSetting slimSpeed, slimRoundness, slimBackground;
     public final ColorSetting slimAccent;
     private final GroupSetting slimSettings, classicWidgets;
     private boolean initialized;
@@ -56,7 +58,7 @@ public final class Island extends Module {
         super("Island", "A glass event bar for important module messages", Category.VISUAL);
         add(new ActionSetting("test", "Send test message", this::test));
         for (Setting<?> setting : settings()) setting.tooltip(switch (setting.key()) {
-            case "islandStyle" -> "Choose the Classic HUD or the single-line Slim strip.";
+            case "islandStyle" -> "Choose the Classic pill, or Slim: a small strip with the logo and readouts.";
             case "style" -> "Choose a blurred glass surface or a solid pill.";
             case "vertical" -> "Distance from the top in scaled GUI pixels.";
             case "horizontal" -> "Move left or right of the screen center.";
@@ -71,21 +73,24 @@ public final class Island extends Module {
             case "sound" -> "Request the existing notification sound; its mute and volume settings still apply.";
             default -> "Preview the five event types in order, including an updating progress demo.";
         });
-        group("slimSettings", "Slim", true);
+        group("slimSettings", "Slim strip", true);
         slimSettings = (GroupSetting) settings().getLast();
-        slimSettings.tooltip("Adjust the Slim strip's appearance and motion.");
-        slimHideIdle = add(new BooleanSetting("slimHideIdle", "Hide when idle", false));
-        slimHideIdle.tooltip("Hide the strip between notifications.");
-        slimWidth = add(new ModeSetting("slimWidth", "Width mode", "Fit content", "Compact", "Fit content"));
-        slimWidth.tooltip("Compact uses shorter lines. Fit content allows more room for the subtitle.");
-        slimOffset = number("slimOffset", "Position offset", 10, 0, 300, 1);
-        slimOffset.tooltip("Distance from the top in scaled GUI pixels.");
+        slimSettings.tooltip("What the strip shows and how it looks. Move it in the HUD editor.");
+        for (int i = 0; i < STRIP_ITEMS.length; i++) {
+            String name = WIDGETS[STRIP_ITEMS[i]];
+            stripItems[i] = add(new BooleanSetting("strip" + name, name, i == 0));
+            stripItems[i].tooltip("Show " + name + " on the strip.");
+        }
+        slimRoundness = number("slimRoundness", "Corner roundness", 100, 0, 100, 1);
+        slimRoundness.tooltip("Move from square corners to a full pill.");
+        slimBackground = number("slimBackground", "Background strength", 100, 0, 100, 1);
+        slimBackground.tooltip("Fade the background; zero leaves only the logo and text.");
         slimAccent = add(new ColorSetting("slimAccent", "Accent color", 0));
         slimAccent.tooltip("Set alpha to zero to follow the client theme.");
         slimSpeed = number("slimSpeed", "Animation speed", 1, .25, 3, .05);
-        slimSpeed.tooltip("Adjust how quickly the strip expands, shrinks, and changes messages.");
-        slimRoundness = number("slimRoundness", "Corner roundness", 50, 0, 100, 1);
-        slimRoundness.tooltip("Move from lightly rounded corners to a full pill.");
+        slimSpeed.tooltip("Adjust how quickly the strip stretches and changes messages.");
+        slimHideIdle = add(new BooleanSetting("slimHideIdle", "Only show for messages", false));
+        slimHideIdle.tooltip("Hide the strip between notifications.");
         group("widgetSettings","Widgets",false);
         classicWidgets = (GroupSetting) settings().getLast();
         classicWidgets.tooltip("Choose idle widgets; lower order numbers appear first.");
@@ -128,8 +133,8 @@ public final class Island extends Module {
         if (setting == slimSettings || setting.group() == slimSettings) return slim();
         if (!slim()) return true;
         return setting != classicWidgets && setting.group() != classicWidgets
-                && setting != style && setting != vertical && setting != horizontal && setting != speed
-                && setting != idle && setting != logo && setting != logoTint && setting != peekKey;
+                && setting != vertical && setting != horizontal && setting != speed
+                && setting != idle && setting != peekKey;
     }
     public BooleanSetting registerSource(String source) {
         Source entry = sources.get(source);
@@ -150,7 +155,7 @@ public final class Island extends Module {
             slimRenderer.clear();
             if (slim()) idleWidgets.cancelWeather();
         }
-        if (initialized && enabled() && slim() && (setting == islandStyle || setting == slimWidth || setting == scale))
+        if (initialized && enabled() && slim() && (setting == islandStyle || setting == scale))
             slimRenderer.prepare();
         if (setting == weatherSource || setting == allowWeather || setting == location || setting == weatherRefresh || (widgets.length > 8 && setting == widgets[8])) idleWidgets.cancelWeather();
         if (setting instanceof BooleanSetting b && setting.key().startsWith("source:")) {
@@ -169,6 +174,7 @@ public final class Island extends Module {
     @Override public void initialize() {
         IslandManager.bind(this);
         renderer.initialize();
+        slimRenderer.initialize();
         initialized = true;
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> idleWidgets.joined(client.level,System.nanoTime()*1e-9));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
@@ -186,7 +192,7 @@ public final class Island extends Module {
     @Override public void onTick(Minecraft client) {
         if (client.level == null && client.screen == null) queue.clear();
         double now = System.nanoTime()*1e-9;
-        if (!slim()) idleWidgets.tick(client, now);
+        idleWidgets.tick(client, now);
         if (demoStart >= 0) {
             float value = (float)Math.min(1, (now-demoStart)/5);
             IslandManager.post("island-demo", "Island preview", IslandQueue.Type.PROGRESS, "Mapping area", "Progress demo", null, 0, 2, value);
