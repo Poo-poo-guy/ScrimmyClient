@@ -17,6 +17,7 @@ final class ModuleDescriptions {
             Map.entry("ChunkFinder", "Estimate base locations from amethyst growth."),
             Map.entry("ChunkFinder V2", "Rank chunks by signs of player activity."),
             Map.entry("DrillTrail", "Follow mined tunnels toward new leads."),
+            Map.entry("ActivityV2", "Guess where players are from old mobs."),
             Map.entry("SoundFinder", "Locate tracked sounds through terrain."),
             Map.entry("ActivityLog", "Keep a history of nearby activity."),
             Map.entry("CaveAnalyzer", "Find caves with room to glide."));
