@@ -19,6 +19,7 @@ import com.scrimmy.client.module.basefinding.CaveAnalyzer;
 import com.scrimmy.client.module.basefinding.DrillTrail;
 import com.scrimmy.client.module.basefinding.SoundFinder;
 import com.scrimmy.client.module.basefinding.ActivityLog;
+import com.scrimmy.client.module.basefinding.ActivityV2;
 import com.scrimmy.client.seedlab.SeedLab;
 import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
@@ -60,6 +61,7 @@ public final class ModuleManager {
         register(new SoundFinder());
         register(new ActivityLog());
         register(new CaveAnalyzer());
+        register(new ActivityV2());
         register(new PacketLab());
         register(new SeedLab());
         register(new RtpMapper());
