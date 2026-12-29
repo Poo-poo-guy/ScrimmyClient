@@ -17,7 +17,6 @@ final class DockDraw {
     GuiTransform transform;
     float opacity = 1, dt;
     int accent;
-    boolean pointerDown;
 
     DockDraw(Theme theme) { this.theme = theme; }
 
@@ -26,8 +25,9 @@ final class DockDraw {
         var style = AnimationStyle.get(theme.animation.get());
         return animation.spring(target, dt * theme.animationSpeed.get(), style.frequency(), style.damping());
     }
+    /** Hover only: easing on to a pressed value would pass through zero and blink the highlight. */
     float hover(Animation animation, boolean hovered) {
-        return GlassStyle.rowState(animation, hovered, pointerDown);
+        return GlassStyle.rowState(animation, hovered, false);
     }
 
     /** Theme corner preference applied to a surface that is designed with the given radius. */
@@ -88,9 +88,8 @@ final class DockDraw {
         }
         return result;
     }
-    void frame(boolean pressed) {
+    void frame() {
         dt = (float) AnimationClock.UI.delta();
-        pointerDown = pressed;
         accent = theme.colors.displayed();
     }
 }
