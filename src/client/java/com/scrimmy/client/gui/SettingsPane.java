@@ -194,6 +194,7 @@ final class SettingsPane {
         d.motion(v.expansion, v.expanded ? 1 : 0);
         if (setting instanceof BooleanSetting bool) d.motion(v.toggle, bool.get() ? 1 : 0);
         if (setting instanceof NumberSetting number) d.motion(v.label, number.get());
+        if (setting instanceof ModeSetting choice) d.motion(v.slide, choice.options().indexOf(choice.get()));
         if (setting instanceof ModeSetting mode)
             for (int i = 0; i < v.options.length; i++) d.motion(v.options[i], mode.options().get(i).equals(mode.get()) ? 1 : 0);
         else if (setting instanceof MultiSelectSetting multi)
@@ -258,12 +259,14 @@ final class SettingsPane {
             d.clipped(g, setting.label(), x + 5, y + 4, w - 10, TEXT);
             int count = mode.options().size(), part = (w - 10) / count;
             d.rounded(g, x + 4, y + 17, part * count + 2, 18, d.corner(6), GlassStyle.TRACK);
+            // One pill slides between the options, so a quick re-pick never cross-fades two fills.
+            float at = Math.clamp(visual.slide.value(), 0, count - 1);
+            d.smooth(g, x + 5 + at * part, y + 18, part, 16, d.corner(5), d.accent);
             for (int i = 0; i < count; i++) {
-                float state = Math.clamp(visual.options[i].value(), 0, 1);
-                int sx = x + 5 + i * part;
-                d.rounded(g, sx, y + 18, part, 16, d.corner(5), GlassStyle.alpha(d.accent, state));
+                float covered = Math.clamp(1 - Math.abs(at - i), 0, 1);
                 String option = mode.options().get(i);
-                d.ink(g, option, sx + (part - ClientFonts.width(option)) / 2, y + 22, DockDraw.blend(MUTED, 0xff0b0e13, state));
+                d.ink(g, option, x + 5 + i * part + (part - ClientFonts.width(option)) / 2, y + 22,
+                        DockDraw.blend(MUTED, 0xff0b0e13, covered));
             }
         } else if (setting instanceof ModeSetting mode) {
             d.clipped(g, setting.label(), x + 5, y + 4, w - 24, TEXT);
@@ -515,6 +518,7 @@ final class SettingsPane {
         double displayedLabel;
         String labelText;
         final Animation expansion = new Animation(), hover = new Animation(), toggle, group, label;
+        final Animation slide;
         final Animation[] fills = {new Animation(), new Animation(), new Animation(), new Animation(), new Animation()};
         final Animation[] options, optionHover, rankedHover;
         final String[] optionLabels;
@@ -525,6 +529,7 @@ final class SettingsPane {
             colorMotion = new AnimatedColor(initialColor);
             toggle = new Animation(setting instanceof BooleanSetting b && b.get() ? 1 : 0);
             group = new Animation(setting instanceof GroupSetting g && g.get() ? 1 : 0);
+            slide = new Animation(setting instanceof ModeSetting m ? m.options().indexOf(m.get()) : 0);
             label = new Animation(setting instanceof NumberSetting n ? n.get() : 0);
             int count = setting instanceof ModeSetting m ? m.options().size() : setting instanceof MultiSelectSetting m ? m.options().size() : 0;
             options = new Animation[count];

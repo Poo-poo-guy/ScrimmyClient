@@ -172,7 +172,7 @@ public final class DockGui extends Screen {
     }
 
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float tickDelta) {
-        d.frame(GlassStyle.pointerDown());
+        d.frame();
         var style = AnimationStyle.get(theme.animation.get());
         float open = theme.animations.get()
                 ? opening.tween(closing ? 0 : 1, d.dt * theme.animationSpeed.get(), style.duration(), style.easing(), 0)
