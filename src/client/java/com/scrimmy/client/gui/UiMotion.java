@@ -3,8 +3,8 @@ package com.scrimmy.client.gui;
 import com.scrimmy.client.animation.Animation;
 import com.scrimmy.client.animation.Easing;
 
-/** Motion tunables for the Sidebar. Durations and delays are in seconds. */
-final class SidebarMotion {
+/** Shared screen motion tunables. Durations and delays are in seconds. */
+final class UiMotion {
     static final double WINDOW_OPEN = .26, WINDOW_CLOSE = .19;
     static final float WINDOW_START_SCALE = .96f;
     static final int WINDOW_SCALE_STEPS = 160;
@@ -27,7 +27,7 @@ final class SidebarMotion {
         }
     }
 
-    private SidebarMotion() {}
+    private UiMotion() {}
 
     static boolean settled(Animation value, double target) {
         return Math.abs(value.value() - target) < EPSILON && Math.abs(value.velocity()) < .008;
