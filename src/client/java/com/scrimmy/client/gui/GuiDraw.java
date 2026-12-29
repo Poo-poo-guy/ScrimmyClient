@@ -76,6 +76,32 @@ final class GuiDraw {
         text(g, value, x, y, color);
         g.disableScissor();
     }
+    /** A label squeezed slightly before it is cut off, so long setting names stay readable. */
+    void fit(GuiGraphics g, String value, int x, int y, int maxWidth, int color) {
+        int width = ClientFonts.width(value);
+        if (width <= maxWidth || maxWidth <= 0) { clipped(g, value, x, y, maxWidth, color); return; }
+        float scale = Math.max(.82f, maxWidth / (float) width);
+        g.pose().pushMatrix();
+        g.pose().translate(x, y + 4);
+        g.pose().scale(scale, scale);
+        clipped(g, value, 0, -4, (int) (maxWidth / scale), color);
+        g.pose().popMatrix();
+    }
+    /** A chevron that points down at turn 0 and up at turn 1. */
+    void chevron(GuiGraphics g, float x, float y, float turn, int color) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().rotate((float) Math.PI * turn);
+        g.pose().scale(.25f, .25f);
+        for (int side = -1; side <= 1; side += 2) {
+            g.pose().pushMatrix();
+            g.pose().translate(side * 5, 0);
+            g.pose().rotate((float) Math.PI / 4 * -side);
+            rounded(g, -9, -2, 18, 5, 2, color);
+            g.pose().popMatrix();
+        }
+        g.pose().popMatrix();
+    }
     void toggle(GuiGraphics g, int x, int y, float state) {
         rounded(g, x, y, 22, 12, 6, blend(0x38ffffff, accent, Math.clamp(state, 0, 1)));
         smooth(g, x + 2 + 10 * state, y + 2, 8, 8, 4, GlassStyle.KNOB);

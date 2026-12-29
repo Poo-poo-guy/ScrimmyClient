@@ -30,7 +30,9 @@ import java.util.Map;
 
 /** The settings of one module, or of ScrimmyClient+ when the module is null. */
 final class SettingsPane {
-    private static final int SETTING = 32, COLOR = UiTokens.COLOR, FOOTER = 34;
+    // Settings use the same slim rows as the module list.
+    private static final int SETTING = 20, STACKED = 30, SEGMENTED = 32, SLIDER = 26, OPTION = 16, PICKER = 66, FOOTER = 20;
+    private static final int SWATCH_Y = 52;
     private static final int TEXT = GuiDraw.TEXT, MUTED = GuiDraw.MUTED;
     private static final ThemeAccent.Preset[] COLOR_SWATCHES = ThemeAccent.Preset.values();
     private final GuiDraw d;
@@ -110,8 +112,11 @@ final class SettingsPane {
         }
     }
     private void footer(GuiGraphics g, Animation hover, String label, boolean active, int x, int y, int w, float mx, float my) {
-        d.rounded(g, x, y + 3, w, 28, d.corner(8), GlassStyle.row(d.hover(hover, d.hovered(g, mx, my, x, y, w, FOOTER))));
-        d.clipped(g, label, x + 6, y + 13, w - 12, active ? d.accent : TEXT);
+        highlight(g, d.hover(hover, d.hovered(g, mx, my, x, y, w, FOOTER)), x, y, w, FOOTER);
+        d.fit(g, label, x + 5, y + 6, w - 10, active ? d.accent : MUTED);
+    }
+    private void highlight(GuiGraphics g, float hover, int x, int y, int w, int h) {
+        d.rounded(g, x, y + 1, w, h - 2, d.corner(5), GlassStyle.alpha(GlassStyle.ROW_HOVER, Math.abs(hover)));
     }
 
     void click(int x, int y, int w, float mx, float my, int button) {
@@ -217,11 +222,9 @@ final class SettingsPane {
         ControlVisual visual = controls.get(setting);
         float hover = d.hover(visual.hover, d.hovered(g, mx, my, x, y, w, SETTING));
         if (hovered) tooltip = setting.tooltip();
-        boolean button = setting == theme.accent || setting instanceof GroupSetting || setting instanceof ActionSetting;
-        // A segmented control sits inside its row, so the highlight has to wrap all of it.
-        int shade = setting instanceof ModeSetting choice && segmented(choice, w) ? h : Math.min(h, SETTING);
-        d.rounded(g, x, y + (button ? 3 : 1), w, shade - (button ? 6 : 2), d.corner(8),
-                button ? GlassStyle.row(hover) : GlassStyle.alpha(GlassStyle.ROW_HOVER, Math.abs(hover)));
+        // A segmented control or slider sits inside its row, so the highlight has to wrap all of it.
+        boolean whole = setting instanceof NumberSetting || setting instanceof ModeSetting choice && segmented(choice, w);
+        highlight(g, hover, x, y, w, whole ? h : Math.min(h, headHeight(setting, w)));
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks) {
             var rows = ranks.module.visible();
             d.clipped(g, "Best chunks", x + 5, y + 6, w - 10, TEXT);
@@ -234,102 +237,109 @@ final class SettingsPane {
                 d.clipped(g, "Send to DrillTrail", x + 6, ry + 17, w - 12, MUTED);
             }
         } else if (setting == theme.accent) {
-            d.clipped(g, "Accent color", x + 6, y + 11, w - 33, TEXT);
-            d.rounded(g, x + w - 23, y + 8, 16, 16, GlassStyle.radius(GlassStyle.SMALL), theme.accent.get() | 0xff000000);
+            d.fit(g, "Accent color", x + 5, y + 6, w - 26, TEXT);
+            swatch(g, x + w - 17, y + 5, theme.accent.get() | 0xff000000);
         } else if (setting instanceof GroupSetting group) {
-            d.clipped(g, group.label(), x + 6, y + 11, w - 24, GuiDraw.blend(TEXT, d.accent, visual.group.value()));
-            d.text(g, group.get() ? "-" : "+", x + w - 15, y + 11, MUTED);
+            d.fit(g, group.label(), x + 5, y + 6, w - 22, GuiDraw.blend(MUTED, d.accent, visual.group.value()));
+            d.chevron(g, x + w - 9, y + 10, Math.clamp(visual.group.value(), 0, 1), d.fade(0x90ffffff));
         } else if (setting instanceof SeedSetting seed) {
             d.clipped(g, seed.label(), x + 5, y + 4, w - 10, TEXT);
-            d.clipped(g, seed.get().isEmpty() ? "Click to enter seed" : seed.get(), x + 5, y + 19, w - 10, d.accent);
+            d.clipped(g, seed.get().isEmpty() ? "Click to enter seed" : seed.get(), x + 5, y + 17, w - 10, d.accent);
         } else if (setting instanceof ActionSetting action) {
             boolean binding = action == editHudKey && bindingHudEditor;
             String label = packetLab == null ? action.label() : packetLab.actionLabel(action);
             if (action == editHudKey) label = binding ? "Press a key (Esc clears)" : label + ": " + keyName(config.hudEditorKey());
             boolean accented = binding || action.key().equals(com.scrimmy.client.seedlab.SeedLab.OPEN_FOLDER_ACTION);
-            d.clipped(g, label, x + 6, y + 11, w - 12, accented ? d.accent : TEXT);
+            d.fit(g, label, x + 5, y + 6, w - 18, accented ? d.accent : TEXT);
+            // A sideways chevron marks a row that does something rather than holds a value.
+            g.pose().pushMatrix();
+            g.pose().translate(x + w - 9, y + 10);
+            g.pose().rotate((float) -Math.PI / 2);
+            d.chevron(g, 0, 0, 0, d.fade(0x70ffffff));
+            g.pose().popMatrix();
             if (hovered && action.key().endsWith("Preset")) {
                 HitParticles hit = modules.find(HitParticles.class);
                 if (hit != null) tooltip = hit.presetStatus();
             }
         } else if (setting instanceof BooleanSetting) {
-            d.clipped(g, setting.label(), x + 5, y + 11, w - 36, TEXT);
-            d.toggle(g, x + w - 27, y + 10, visual.toggle.value());
+            d.fit(g, setting.label(), x + 5, y + 6, w - 34, TEXT);
+            d.toggle(g, x + w - 25, y + 4, visual.toggle.value());
         } else if (setting instanceof ModeSetting mode && segmented(mode, w)) {
-            d.clipped(g, setting.label(), x + 5, y + 4, w - 10, TEXT);
+            d.fit(g, setting.label(), x + 5, y + 4, w - 10, TEXT);
             int count = mode.options().size(), part = (w - 10) / count;
-            d.rounded(g, x + 4, y + 17, part * count + 2, 18, d.corner(6), GlassStyle.TRACK);
+            d.rounded(g, x + 4, y + 15, part * count + 2, 15, d.corner(5), GlassStyle.TRACK);
             // One pill slides between the options, so a quick re-pick never cross-fades two fills.
             float at = Math.clamp(visual.slide.value(), 0, count - 1);
-            d.smooth(g, x + 5 + at * part, y + 18, part, 16, d.corner(5), d.accent);
+            d.smooth(g, x + 5 + at * part, y + 16, part, 13, d.corner(4), d.accent);
             for (int i = 0; i < count; i++) {
                 float covered = Math.clamp(1 - Math.abs(at - i), 0, 1);
                 String option = mode.options().get(i);
-                d.ink(g, option, x + 5 + i * part + (part - ClientFonts.width(option)) / 2, y + 22,
+                d.ink(g, option, x + 5 + i * part + (part - ClientFonts.width(option)) / 2, y + 19,
                         GuiDraw.blend(MUTED, 0xff0b0e13, covered));
             }
         } else if (setting instanceof ModeSetting mode) {
-            d.clipped(g, setting.label(), x + 5, y + 4, w - 24, TEXT);
-            d.clipped(g, mode.get(), x + 5, y + 18, w - 10, d.accent);
-            d.text(g, visual.expanded ? "-" : "+", x + w - 15, y + 4, MUTED);
-            int sy = y + SETTING;
+            choiceHeader(g, visual, mode.label(), mode.get(), x, y, w);
+            int sy = y + headHeight(mode, w);
             if (visual.expansion.value() > .001f) for (int i = 0; i < mode.options().size(); i++) {
                 option(g, visual, i, mode.get().equals(mode.options().get(i)), x, sy, w, mx, my);
-                sy += 20;
+                sy += OPTION;
             }
         } else if (setting instanceof MultiSelectSetting multi) {
-            d.clipped(g, multi.label(), x + 5, y + 4, w - 24, TEXT);
-            d.clipped(g, multi.get().size() + " selected", x + 5, y + 19, w - 10, d.accent);
-            d.text(g, visual.expanded ? "-" : "+", x + w - 15, y + 4, MUTED);
-            int sy = y + SETTING;
+            choiceHeader(g, visual, multi.label(), multi.get().size() + " on", x, y, w);
+            int sy = y + headHeight(multi, w);
             if (visual.expansion.value() > .001f) for (int i = 0; i < multi.options().size(); i++) {
                 option(g, visual, i, multi.get().contains(multi.options().get(i)), x, sy, w, mx, my);
-                sy += 20;
+                sy += OPTION;
             }
         } else if (setting instanceof BlockListSetting blocks) {
-            d.clipped(g, blocks.label(), x + 5, y + 4, w - 24, TEXT);
-            d.clipped(g, blocks.get().size() + " blocks", x + 5, y + 19, w - 10, d.accent);
-            d.text(g, visual.expanded ? "-" : "+", x + w - 15, y + 4, MUTED);
+            choiceHeader(g, visual, blocks.label(), Integer.toString(blocks.get().size()), x, y, w);
             int sy = y + SETTING;
-            d.rounded(g, x + 2, sy + 1, w - 4, 22, d.corner(6), GlassStyle.ROW_HOVER);
-            d.clipped(g, editingBlocks == blocks ? blockInput + "_" : "+ registry ID (Enter)", x + 5, sy + 7, w - 10, d.accent);
+            d.rounded(g, x + 2, sy + 1, w - 4, 16, d.corner(5), GlassStyle.ROW_HOVER);
+            d.clipped(g, editingBlocks == blocks ? blockInput + "_" : "+ registry ID (Enter)", x + 5, sy + 5, w - 10, d.accent);
             if (hovered) tooltip = blockStatus;
-            sy += 26;
+            sy += 20;
             for (var entry : blocks.get().entrySet()) {
-                d.rounded(g, x + 3, sy + 4, 10, 10, 2, entry.getValue());
-                d.clipped(g, entry.getKey(), x + 17, sy + 6, w - 38, entry.getKey().equals(selectedBlock(blocks)) ? d.accent : TEXT);
-                d.text(g, "x", x + w - 14, sy + 6, MUTED);
-                sy += 20;
+                d.rounded(g, x + 4, sy + 3, 9, 9, 2, entry.getValue());
+                d.clipped(g, entry.getKey(), x + 17, sy + 4, w - 32, entry.getKey().equals(selectedBlock(blocks)) ? d.accent : TEXT);
+                d.text(g, "x", x + w - 11, sy + 4, MUTED);
+                sy += OPTION;
             }
-            if (!blocks.get().isEmpty()) renderColor(g, blocks.get().get(selectedBlock(blocks)), "Selected block", blocks, x, sy, w);
+            if (!blocks.get().isEmpty()) {
+                d.clipped(g, "Selected block", x + 5, sy + 4, w - 10, MUTED);
+                renderPicker(g, blocks.get().get(selectedBlock(blocks)), blocks, x, sy + OPTION, w);
+            }
         } else if (setting instanceof com.scrimmy.client.island.IslandTextSetting text) {
             d.clipped(g, text.label(), x+5,y+4,w-10,TEXT);
-            d.clipped(g, islandText == text ? islandInput + "_" : text.get(), x+5,y+20,w-10,d.accent);
+            d.clipped(g, islandText == text ? islandInput + "_" : text.get(), x+5,y+17,w-10,d.accent);
         } else if (setting instanceof KeybindSetting key) {
-            d.clipped(g, bindingSetting == key ? "Press a key (Esc clears)" : key.label() + ": " + keyName(key.get()), x+5,y+11,w-10,TEXT);
+            d.fit(g, bindingSetting == key ? "Press a key (Esc clears)" : key.label() + ": " + keyName(key.get()), x+5,y+6,w-10,TEXT);
         } else if (setting instanceof NumberSetting number) {
             String value = numberLabel(number);
             int valueWidth = ClientFonts.width(value);
-            d.clipped(g, setting.label(), x + 5, y + 5, w - valueWidth - 16, TEXT);
+            d.fit(g, setting.label(), x + 5, y + 5, w - valueWidth - 14, TEXT);
             d.text(g, value, x + w - valueWidth - 5, y + 5, MUTED);
-            slider(g, x + 6, y + 24, w - 12, (number.get() - number.min()) / (number.max() - number.min()), setting);
+            slider(g, x + 6, y + 18, w - 12, (number.get() - number.min()) / (number.max() - number.min()), setting);
         } else if (setting instanceof ColorSetting color) {
-            renderColor(g, color.get(), color.label(), setting, x, y, w);
+            d.fit(g, color.label(), x + 5, y + 6, w - 26, TEXT);
+            swatch(g, x + w - 17, y + 5, color.get());
+            if (visual.expansion.value() > .001f) renderPicker(g, color.get(), setting, x, y + SETTING, w);
         } else if (setting instanceof GradientSetting gradient) {
-            d.clipped(g, gradient.label(), x + 5, y + 5, w - 24, TEXT);
-            d.text(g, visual.expanded ? "-" : "+", x + w - 15, y + 5, MUTED);
-            int sw = Math.max(3, (w - 46) / gradient.get().size());
-            int selected = selectedStop(gradient);
-            for (int i = 0; i < gradient.get().size(); i++) {
-                int sx = x + 5 + i * sw;
-                d.rounded(g, sx, y + 39, sw - 1, 15, GlassStyle.radius(GlassStyle.SMALL), gradient.get().get(i).color());
-                if (selected == i) RoundedRenderer.outline(g, sx, y + 39, sw - 1, 15, GlassStyle.radius(GlassStyle.SMALL), d.fade(d.accent));
+            d.fit(g, gradient.label(), x + 5, y + 6, w - 46, TEXT);
+            RoundedRenderer.gradient(g, x + w - 35, y + 6, 30, 8, GlassStyle.radius(GlassStyle.SMALL), gradient.get(), d.opacity);
+            if (visual.expansion.value() > .001f) {
+                RoundedRenderer.gradient(g, x + 5, y + 20, w - 10, 8, GlassStyle.radius(GlassStyle.SMALL), gradient.get(), d.opacity);
+                int sw = Math.max(3, (w - 40) / gradient.get().size());
+                int selected = selectedStop(gradient);
+                for (int i = 0; i < gradient.get().size(); i++) {
+                    int sx = x + 5 + i * sw;
+                    d.rounded(g, sx, y + 32, sw - 1, 11, GlassStyle.radius(GlassStyle.SMALL), gradient.get().get(i).color());
+                    if (selected == i) RoundedRenderer.outline(g, sx, y + 32, sw - 1, 11, GlassStyle.radius(GlassStyle.SMALL), d.fade(d.accent));
+                }
+                d.text(g, "+", x + w - 27, y + 34, TEXT); d.text(g, "-", x + w - 12, y + 34, TEXT);
+                d.clipped(g, "Stop position", x + 5, y + 48, w - 10, MUTED);
+                slider(g, x + 6, y + 60, w - 12, gradient.get().get(selected).position(), gradient, 4);
+                renderPicker(g, gradient.get().get(selected).color(), setting, x, y + 68, w);
             }
-            RoundedRenderer.gradient(g, x + 5, y + 22, w - 10, 9, GlassStyle.radius(GlassStyle.SMALL), gradient.get(), d.opacity);
-            d.text(g, "+", x + w - 32, y + 43, TEXT); d.text(g, "-", x + w - 16, y + 43, TEXT);
-            d.clipped(g, "Stop position", x + 5, y + 65, w - 10, TEXT);
-            slider(g, x + 6, y + 84, w - 12, gradient.get().get(selected).position(), gradient, 4);
-            renderColor(g, gradient.get().get(selected).color(), "Selected stop", setting, x, y + 94, w);
         }
         g.disableScissor();
     }
@@ -341,32 +351,54 @@ final class SettingsPane {
         if (id == null || !blocks.get().containsKey(id)) id = blocks.get().isEmpty() ? "" : blocks.get().keySet().iterator().next();
         return id;
     }
+    private void swatch(GuiGraphics g, int x, int y, int color) {
+        d.rounded(g, x, y, 12, 10, GlassStyle.radius(GlassStyle.SMALL), GlassStyle.TRACK);
+        d.rounded(g, x, y, 12, 10, GlassStyle.radius(GlassStyle.SMALL), color);
+    }
+    /** A choice whose name and value cannot share a line puts the value underneath. */
+    private int choiceHeight(String label, String value, int w) {
+        return ClientFonts.width(label) + ClientFonts.width(value) + 24 > w ? STACKED : SETTING;
+    }
+    private int headHeight(Setting<?> setting, int w) {
+        if (setting instanceof ModeSetting mode) return choiceHeight(mode.label(), mode.get(), w);
+        if (setting instanceof MultiSelectSetting multi) return choiceHeight(multi.label(), multi.get().size() + " on", w);
+        return SETTING;
+    }
+    private void choiceHeader(GuiGraphics g, ControlVisual visual, String label, String value, int x, int y, int w) {
+        if (choiceHeight(label, value, w) == STACKED) {
+            d.fit(g, label, x + 5, y + 5, w - 22, TEXT);
+            d.clipped(g, value, x + 5, y + 17, w - 22, d.accent);
+        } else {
+            int valueWidth = ClientFonts.width(value);
+            d.clipped(g, label, x + 5, y + 6, w - valueWidth - 24, TEXT);
+            // One spare pixel so rounding cannot shave the last letter.
+            d.clipped(g, value, x + w - 17 - valueWidth, y + 6, valueWidth + 1, d.accent);
+        }
+        d.chevron(g, x + w - 9, y + 10, Math.clamp(visual.expansion.value(), 0, 1), d.fade(0x90ffffff));
+    }
     private void option(GuiGraphics g, ControlVisual visual, int index, boolean selected, int x, int y, int w,
                         float mx, float my) {
         float state = visual.options[index].value();
-        float hover = d.hover(visual.optionHover[index], d.hovered(g, mx, my, x + 2, y + 1, w - 4, 18));
+        float hover = d.hover(visual.optionHover[index], d.hovered(g, mx, my, x + 2, y + 1, w - 4, OPTION - 2));
         int row = GlassStyle.row(hover);
         int fill = GuiDraw.blend(row, GlassStyle.selected(row, d.accent), .45f * state);
-        d.rounded(g, x + 2, y + 1, w - 4, 18, d.corner(6), fill);
-        d.clipped(g, visual.optionLabels[index * 2 + (selected ? 1 : 0)], x + 5, y + 6, w - 10,
+        d.rounded(g, x + 2, y + 1, w - 4, OPTION - 2, d.corner(5), fill);
+        d.clipped(g, visual.optionLabels[index * 2 + (selected ? 1 : 0)], x + 5, y + 4, w - 10,
                 GuiDraw.blend(MUTED, d.accent, state));
     }
 
-    private void renderColor(GuiGraphics g, int color, String label, Setting<?> setting, int x, int y, int w) {
+    /** Four channel sliders and the presets, drawn under whichever row opened them. */
+    private void renderPicker(GuiGraphics g, int color, Setting<?> setting, int x, int y, int w) {
         ControlVisual visual = controls.get(setting);
-
         color = visual.colorMotion.update(color, d.dt * theme.animationSpeed.get(), UiTokens.STATE_FREQUENCY, 1);
-        d.clipped(g, label, x + 5, y + 6, w - 31, TEXT);
         Color.RGBtoHSB((color >> 16) & 255, (color >> 8) & 255, color & 255, hsb);
-        d.rounded(g, x + w - 23, y + 4, 18, 15, GlassStyle.radius(GlassStyle.SMALL), GlassStyle.TRACK);
-        d.rounded(g, x + w - 23, y + 4, 18, 15, GlassStyle.radius(GlassStyle.SMALL), color);
         for (int channel = 0; channel < 4; channel++) {
-            d.text(g, channel == 0 ? "H" : channel == 1 ? "S" : channel == 2 ? "B" : "A", x + 5, y + 28 + channel * 18, MUTED);
-            slider(g, x + 17, y + 32 + channel * 18, w - 23, channel < 3 ? hsb[channel] : (color >>> 24) / 255.0, setting, channel);
+            d.text(g, channel == 0 ? "H" : channel == 1 ? "S" : channel == 2 ? "B" : "A", x + 5, y + 2 + channel * 12, MUTED);
+            slider(g, x + 16, y + 4 + channel * 12, w - 22, channel < 3 ? hsb[channel] : (color >>> 24) / 255.0, setting, channel);
         }
-        int swatchWidth = Math.max(5, (w - 18) / 4);
+        int swatchWidth = Math.max(5, (w - 16) / 4);
         for (int i = 0; i < COLOR_SWATCHES.length; i++)
-            d.rounded(g, x + 5 + i * (swatchWidth + 2), y + 102, swatchWidth, 12, GlassStyle.radius(GlassStyle.SMALL), COLOR_SWATCHES[i].color);
+            d.rounded(g, x + 5 + i * (swatchWidth + 2), y + SWATCH_Y, swatchWidth, 9, GlassStyle.radius(GlassStyle.SMALL), COLOR_SWATCHES[i].color);
     }
 
     private void slider(GuiGraphics g, int x, int y, int w, double fraction, Setting<?> key) {
@@ -397,62 +429,63 @@ final class SettingsPane {
         else if (setting instanceof KeybindSetting key) { bindingSetting = key; }
         else if (setting instanceof BooleanSetting bool) bool.toggle();
         else if (setting instanceof ModeSetting mode) {
-            int row = (int)(my - y - SETTING) / 20;
+            int head = headHeight(mode, w), row = (int)(my - y - head) / OPTION;
             if (segmented(mode, w)) {
                 int part = (w - 10) / mode.options().size(), index = (int) (mx - x - 5) / part;
-                if (my >= y + 17 && index >= 0 && index < mode.options().size()) mode.set(mode.options().get(index));
-            } else if (my < y + SETTING) controls.get(setting).expanded = !controls.get(setting).expanded;
+                if (my >= y + 14 && index >= 0 && index < mode.options().size()) mode.set(mode.options().get(index));
+            } else if (my < y + head) controls.get(setting).expanded = !controls.get(setting).expanded;
             else if (row >= 0 && row < mode.options().size()) { mode.set(mode.options().get(row)); controls.get(setting).expanded = false; }
         } else if (setting instanceof MultiSelectSetting multi) {
-            int row = (int)(my - y - SETTING) / 20;
-            if (my < y + SETTING) controls.get(setting).expanded = !controls.get(setting).expanded;
+            int head = headHeight(multi, w), row = (int)(my - y - head) / OPTION;
+            if (my < y + head) controls.get(setting).expanded = !controls.get(setting).expanded;
             else if (row >= 0 && row < multi.options().size()) multi.toggle(multi.options().get(row));
         } else if (setting instanceof BlockListSetting blocks) {
             float local = my - y;
             if (local < SETTING) { controls.get(setting).expanded = !controls.get(setting).expanded; editingBlocks = null; }
-            else if (local < SETTING + 26) { editingBlocks = blocks; blockInput = ""; bindingModule = false; bindingGui = false; }
+            else if (local < SETTING + 20) { editingBlocks = blocks; blockInput = ""; bindingModule = false; bindingGui = false; }
             else {
-                int row = (int)(local - SETTING - 26) / 20;
+                int row = (int)(local - SETTING - 20) / OPTION;
                 if (row < blocks.get().size()) {
                     String id = new ArrayList<>(blocks.get().keySet()).get(row);
-                    if (mx >= x + w - 22) { blocks.remove(id); activeSetting = null; }
+                    if (mx >= x + w - 16) { blocks.remove(id); activeSetting = null; }
                     else blockSelection.put(blocks, id);
-                } else if (!blocks.get().isEmpty()) colorClick(blocks, x, y + SETTING + 26 + blocks.get().size() * 20, w, mx, my);
+                } else if (!blocks.get().isEmpty()) colorClick(blocks, x, y + SETTING + 20 + blocks.get().size() * OPTION + OPTION, w, mx, my);
             }
         } else if (setting instanceof NumberSetting number) {
             activeSetting = setting;
             activeTrack = d.track(x + 6, w - 12);
             updateNumber(number, mx * d.transform.scale());
         } else if (setting instanceof ColorSetting) {
-            colorClick(setting, x, y, w, mx, my);
+            if (my < y + SETTING) controls.get(setting).expanded = !controls.get(setting).expanded;
+            else colorClick(setting, x, y + SETTING, w, mx, my);
         } else if (setting instanceof GradientSetting gradient) {
             float localY = my - y;
-            if (localY < 34) controls.get(setting).expanded = !controls.get(setting).expanded;
-            else if (localY < 60) {
-                if (mx >= x + w - 36) {
-                    if (mx < x + w - 20) gradient.insert(); else gradient.remove(selectedStop(gradient));
+            if (localY < SETTING) controls.get(setting).expanded = !controls.get(setting).expanded;
+            else if (localY >= 30 && localY < 46) {
+                if (mx >= x + w - 31) {
+                    if (mx < x + w - 16) gradient.insert(); else gradient.remove(selectedStop(gradient));
                 } else {
-                    int sw = Math.max(3, (w - 46) / gradient.get().size());
+                    int sw = Math.max(3, (w - 40) / gradient.get().size());
                     gradientSelection.put(gradient, Math.max(0, Math.min(gradient.get().size() - 1, (int)(mx - x - 5) / sw)));
-                    controls.get(setting).expanded = true;
                 }
-            } else if (localY < 94) {
+            } else if (localY >= 54 && localY < 68) {
                 activeSetting = setting; gradientPosition = true;
                 activeTrack = d.track(x + 6, w - 12);
                 updateGradientPosition(gradient, mx * d.transform.scale());
-            } else colorClick(setting, x, y + 94, w, mx, my);
+            } else if (localY >= 68) colorClick(setting, x, y + 68, w, mx, my);
         }
     }
+    /** y is the top of the picker drawn by renderPicker. */
     private void colorClick(Setting<?> setting, int x, int y, int w, float mx, float my) {
         float localY = my - y;
-        if (localY >= 102 && localY < 114) {
-            int swatchWidth = Math.max(5, (w - 18) / 4);
+        if (localY >= SWATCH_Y && localY < SWATCH_Y + 10) {
+            int swatchWidth = Math.max(5, (w - 16) / 4);
             int index = (int)(mx - x - 5) / (swatchWidth + 2);
             if (mx >= x + 5 && index >= 0 && index < COLOR_SWATCHES.length) setColor(setting, COLOR_SWATCHES[index].color);
-        } else if (localY >= 25 && localY < 98) {
+        } else if (localY >= 0 && localY < 48) {
             activeSetting = setting; gradientPosition = false;
-            activeTrack = d.track(x + 17, w - 23);
-            activeColorChannel = Math.max(0, Math.min(3, (int)(localY - 25) / 18));
+            activeTrack = d.track(x + 16, w - 22);
+            activeColorChannel = Math.max(0, Math.min(3, (int)(localY / 12)));
             updateColor(setting, mx * d.transform.scale());
         }
     }
@@ -479,15 +512,19 @@ final class SettingsPane {
     private int settingHeight(Setting<?> setting) {
         if (island != null && !island.settingVisible(setting)) return 0;
         if (customSky != null && !customSky.aurora.settingVisible(setting)) return 0;
-        int height = setting instanceof ModeSetting toggleMode && segmented(toggleMode, width) ? 40 : SETTING;
+        int height = SETTING;
+        if (setting instanceof ModeSetting mode && segmented(mode, width)) height = SEGMENTED;
+        else if (setting instanceof NumberSetting) height = SLIDER;
+        else if (setting instanceof SeedSetting || setting instanceof com.scrimmy.client.island.IslandTextSetting) height = STACKED;
+        else height = headHeight(setting, width);
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks)
             height = 22 + Math.max(1, Math.min(5, ranks.module.visible().size())) * 34;
         float expansion = Math.clamp(controls.get(setting).expansion.value(), 0, 1);
-        if (setting instanceof ColorSetting && setting != theme.accent) height = COLOR;
-        else if (setting instanceof BlockListSetting blocks) height += Math.round((26 + blocks.get().size() * 20 + (blocks.get().isEmpty() ? 0 : COLOR)) * expansion);
-        else if (setting instanceof GradientSetting) height = 60 + Math.round((34 + COLOR) * expansion);
-        else if (setting instanceof ModeSetting mode && !segmented(mode, width)) height += Math.round(mode.options().size() * 20 * expansion);
-        else if (setting instanceof MultiSelectSetting multi) height += Math.round(multi.options().size() * 20 * expansion);
+        if (setting instanceof ColorSetting && setting != theme.accent) height += Math.round(PICKER * expansion);
+        else if (setting instanceof BlockListSetting blocks) height += Math.round((20 + blocks.get().size() * OPTION + (blocks.get().isEmpty() ? 0 : OPTION + PICKER)) * expansion);
+        else if (setting instanceof GradientSetting) height += Math.round((48 + PICKER) * expansion);
+        else if (setting instanceof ModeSetting mode && !segmented(mode, width)) height += Math.round(mode.options().size() * OPTION * expansion);
+        else if (setting instanceof MultiSelectSetting multi) height += Math.round(multi.options().size() * OPTION * expansion);
         if (setting.group() != null) height = Math.round(height * Math.clamp(controls.get(setting.group()).group.value(), 0, 1));
         return height;
     }

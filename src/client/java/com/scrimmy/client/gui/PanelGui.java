@@ -30,9 +30,11 @@ import java.util.Set;
 /** One panel per category, with settings opening underneath their module. */
 public final class PanelGui extends Screen {
     private static final String APPEARANCE = "ScrimmyClient+";
-    private static final int COLUMN = 150, GAP = 8, TOP = 34, BOTTOM = 36, HEAD = 26, ROW = 20, INSET = 4;
+    private static final int COLUMN = 146, GAP = 6, TOP = 34, BOTTOM = 36, HEAD = 26, ROW = 20, INSET = 4;
     private static final int TOTAL = Category.values().length * (COLUMN + GAP) - GAP;
     private static final int SEARCH_W = 170, SEARCH_H = 20;
+    /** The panels are drawn this much larger than the ClickGUI scale setting alone would. */
+    private static final float SIZE = 1.2f;
     private static final int TEXT = GuiDraw.TEXT, MUTED = GuiDraw.MUTED, OFF = 0xff9397a0;
 
     // What was open last, so the GUI reopens the way you left it.
@@ -127,8 +129,8 @@ public final class PanelGui extends Screen {
     }
 
     private void layout() {
-        float scale = Math.min(theme.guiScale.get().floatValue(),
-                Math.min(width / (float) (TOTAL + 16), height / 270f));
+        float scale = Math.min(theme.guiScale.get().floatValue() * SIZE,
+                Math.min(width / (float) (TOTAL + 12), height / 270f));
         int minecraftScale = minecraft.getWindow().getGuiScale();
         if (d.transform.scale() != scale || d.transform.minecraftScale() != minecraftScale) d.transform.update(scale, minecraftScale);
         logicalWidth = (int) (width / scale);
@@ -246,7 +248,7 @@ public final class PanelGui extends Screen {
             right -= 5;
         }
         right -= 8;
-        chevron(g, right + 4, y + ROW / 2f, open, GuiDraw.blend(0x60ffffff, 0xf0ffffff, Math.max(open, hover)));
+        d.chevron(g, right + 4, y + ROW / 2f, open, GuiDraw.blend(0x60ffffff, 0xf0ffffff, Math.max(open, hover)));
         if (row.module != null && row.module.keybind() >= 0) {
             String key = SettingsPane.keyName(row.module.keybind());
             // The name wins when both do not fit; the key is still listed in the settings.
@@ -261,21 +263,6 @@ public final class PanelGui extends Screen {
         d.ink(g, name, x + 10, y + 6, row.module == null ? TEXT : GuiDraw.blend(OFF, TEXT, Math.max(on, open)));
         g.disableScissor();
         if (hovered) { tooltip = row.summary(); tooltipColumn = column; }
-    }
-
-    private void chevron(GuiGraphics g, float x, float y, float turn, int color) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().rotate((float) Math.PI * turn);
-        g.pose().scale(.25f, .25f);
-        for (int side = -1; side <= 1; side += 2) {
-            g.pose().pushMatrix();
-            g.pose().translate(side * 5, 0);
-            g.pose().rotate((float) Math.PI / 4 * -side);
-            d.rounded(g, -9, -2, 18, 5, 2, color);
-            g.pose().popMatrix();
-        }
-        g.pose().popMatrix();
     }
 
     private void renderSettings(GuiGraphics g, Column column, Row row, int y, int top, int bottom, float mx, float my) {
