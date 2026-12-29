@@ -217,7 +217,9 @@ final class SettingsPane {
         float hover = d.hover(visual.hover, d.hovered(g, mx, my, x, y, w, SETTING));
         if (hovered) tooltip = setting.tooltip();
         boolean button = setting == theme.accent || setting instanceof GroupSetting || setting instanceof ActionSetting;
-        d.rounded(g, x, y + (button ? 3 : 1), w, Math.min(h, SETTING) - (button ? 6 : 2), d.corner(8),
+        // A segmented control sits inside its row, so the highlight has to wrap all of it.
+        int shade = setting instanceof ModeSetting choice && segmented(choice, w) ? h : Math.min(h, SETTING);
+        d.rounded(g, x, y + (button ? 3 : 1), w, shade - (button ? 6 : 2), d.corner(8),
                 button ? GlassStyle.row(hover) : GlassStyle.alpha(GlassStyle.ROW_HOVER, Math.abs(hover)));
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks) {
             var rows = ranks.module.visible();
@@ -474,7 +476,7 @@ final class SettingsPane {
     private int settingHeight(Setting<?> setting) {
         if (island != null && !island.settingVisible(setting)) return 0;
         if (customSky != null && !customSky.aurora.settingVisible(setting)) return 0;
-        int height = setting instanceof ModeSetting toggleMode && segmented(toggleMode, width) ? 38 : SETTING;
+        int height = setting instanceof ModeSetting toggleMode && segmented(toggleMode, width) ? 40 : SETTING;
         if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks)
             height = 22 + Math.max(1, Math.min(5, ranks.module.visible().size())) * 34;
         float expansion = Math.clamp(controls.get(setting).expansion.value(), 0, 1);
