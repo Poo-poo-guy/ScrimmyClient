@@ -195,17 +195,23 @@ public final class PanelGui extends Screen {
         RoundedRenderer.surface(g, x, y, w, h, radius, opacity, blur.texture());
     }
 
+    /** Shades a band of the panel. The fill has the panel's own shape, so it never pokes past a rounded corner. */
+    private void shade(GuiGraphics g, Column column, int y, int height, int color) {
+        // Scissors round to whole GUI pixels at odd scales, so the last band reaches past the edge; the shape trims it.
+        int end = TOP + HEAD + column.body;
+        g.enableScissor(column.x, y, column.x + COLUMN, y + height >= end ? end + 2 : y + height);
+        d.rounded(g, column.x, TOP, COLUMN, HEAD + column.body, d.corner(10), color);
+        g.disableScissor();
+    }
+
     private void renderColumn(GuiGraphics g, Column column, float mx, float my, float visibility) {
         int x = column.x, h = HEAD + column.body, radius = d.corner(10);
         surface(g, x, TOP, COLUMN, h, radius, visibility);
         d.opacity = visibility;
 
-        // The header band reuses the panel's corners and is cut off flat underneath.
-        g.enableScissor(x, TOP, x + COLUMN, TOP + HEAD);
-        d.rounded(g, x, TOP, COLUMN, HEAD + radius, radius, 0x52000000);
+        shade(g, column, TOP, HEAD, 0x52000000);
         float hover = Math.abs(d.hover(column.headHover, d.hovered(g, mx, my, x, TOP, COLUMN, HEAD)));
-        d.rounded(g, x, TOP, COLUMN, HEAD + radius, radius, GlassStyle.alpha(0x10ffffff, hover));
-        g.disableScissor();
+        shade(g, column, TOP, HEAD, GlassStyle.alpha(0x10ffffff, hover));
         ClientFonts.drawBold(g, column.category.title(), x + 10, TOP + 9, d.fade(TEXT));
         long on = column.rows.stream().filter(row -> row.module != null && row.module.enabled()).count();
         if (on > 0) {
@@ -215,7 +221,7 @@ public final class PanelGui extends Screen {
         if (column.body <= 0) { d.opacity = 1; return; }
 
         int top = TOP + HEAD, bottom = top + column.body;
-        g.enableScissor(x + 1, top, x + COLUMN - 1, bottom - 1);
+        g.enableScissor(x, top, x + COLUMN, bottom + 2);
         int start = top - Math.round(column.scroll.value());
         for (Row row : column.rows) {
             if (!row.visible) continue;
@@ -237,7 +243,7 @@ public final class PanelGui extends Screen {
         int x = column.x;
         boolean hovered = d.hovered(g, mx, my, x, y, COLUMN, ROW);
         float hover = Math.abs(d.hover(row.hover, hovered));
-        d.rounded(g, x + 1, y, COLUMN - 2, ROW, 0, GlassStyle.alpha(GlassStyle.ROW_HOVER, hover));
+        shade(g, column, y, ROW, GlassStyle.alpha(GlassStyle.ROW_HOVER, hover));
         d.rounded(g, x + 1, y, COLUMN - 2, 1, 0, 0x10ffffff);
         float on = Math.clamp(d.motion(row.toggle, row.module != null && row.module.enabled() ? 1 : 0), 0, 1);
         float open = Math.clamp(row.open.value(), 0, 1);
@@ -259,9 +265,7 @@ public final class PanelGui extends Screen {
         }
         String name = row.name();
         int room = right - x - 12;
-        g.enableScissor(x + 10, y, x + 10 + Math.max(1, room), y + ROW);
-        d.ink(g, name, x + 10, y + 6, row.module == null ? TEXT : GuiDraw.blend(OFF, TEXT, Math.max(on, open)));
-        g.disableScissor();
+        d.fit(g, name, x + 10, y + 6, room, row.module == null ? TEXT : GuiDraw.blend(OFF, TEXT, Math.max(on, open)));
         if (hovered) { tooltip = row.summary(); tooltipColumn = column; }
     }
 
@@ -269,10 +273,11 @@ public final class PanelGui extends Screen {
         int x = column.x;
         int from = Math.max(top, y), to = Math.min(bottom, y + row.shown);
         if (to <= from) return;
-        g.enableScissor(x + 1, from, x + COLUMN - 1, to);
-        d.rounded(g, x + 1, y, COLUMN - 2, row.shown, 0, 0x40000000);
+        g.enableScissor(x, from, x + COLUMN, to == bottom ? to + 2 : to);
+        shade(g, column, y, row.shown, 0x40000000);
         pane(row).render(g, x + INSET, y + 2, COLUMN - 2 * INSET, mx, my, from, to);
-        d.rounded(g, x + 1, y, 2, row.shown, 0, d.accent);
+        // The accent bar stops short of the bottom corner.
+        d.rounded(g, x + 1, y, 2, Math.min(row.shown, TOP + HEAD + column.body - d.corner(10) / 2 - y), 0, d.accent);
         if (row.pane.tooltip != null && d.hovered(g, mx, my, x, y, COLUMN, row.shown)) {
             tooltip = row.pane.tooltip;
             tooltipColumn = column;
