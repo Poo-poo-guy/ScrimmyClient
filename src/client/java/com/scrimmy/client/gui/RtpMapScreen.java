@@ -49,7 +49,7 @@ public final class RtpMapScreen extends Screen {
     private final GlassRows buttons = new GlassRows(2);
     private final RoundedRenderer.DotBatch dots = new RoundedRenderer.DotBatch();
     private final ScreenRectangle[] cells = new ScreenRectangle[REGION_COUNT];
-    private final ScreenRectangle[] mapClips = new ScreenRectangle[SidebarMotion.WINDOW_SCALE_STEPS + 1];
+    private final ScreenRectangle[] mapClips = new ScreenRectangle[UiMotion.WINDOW_SCALE_STEPS + 1];
     private final RetainedLabel[] numbers = new RetainedLabel[REGION_COUNT];
     private final RetainedLabel[] shadows = new RetainedLabel[REGION_COUNT];
     private final RetainedLabel[] counters = new RetainedLabel[REGION_COUNT];
@@ -229,17 +229,16 @@ public final class RtpMapScreen extends Screen {
 
     @Override public void render(GuiGraphics g, int mx, int my, float delta) {
         var theme = ScrimmyClient.THEME;
-        boolean instant = !theme.animations.get() || theme.guiAnimations.get().equals("Off");
-        double speed = theme.guiAnimations.get().equals("Fast") ? SidebarMotion.FAST_MULTIPLIER : 1;
-        double elapsed = AnimationClock.UI.delta() * theme.animationSpeed.get() * speed;
-        opacity = SidebarMotion.ease(opening, closing ? 0 : 1, elapsed, instant,
-                closing ? SidebarMotion.WINDOW_CLOSE : SidebarMotion.WINDOW_OPEN, 0);
-        if (closing && opacity <= SidebarMotion.EPSILON) {
+        boolean instant = !theme.animations.get();
+        double elapsed = AnimationClock.UI.delta() * theme.animationSpeed.get() ;
+        opacity = UiMotion.ease(opening, closing ? 0 : 1, elapsed, instant,
+                closing ? UiMotion.WINDOW_CLOSE : UiMotion.WINDOW_OPEN, 0);
+        if (closing && opacity <= UiMotion.EPSILON) {
             minecraft.setScreen(parent);
             return;
         }
-        if (opacity <= SidebarMotion.EPSILON) return;
-        int scaleStep = Math.round(opacity * SidebarMotion.WINDOW_SCALE_STEPS);
+        if (opacity <= UiMotion.EPSILON) return;
+        int scaleStep = Math.round(opacity * UiMotion.WINDOW_SCALE_STEPS);
         scale = scaleAt(scaleStep);
         int mouseX = (int) local(mx, width), mouseY = (int) local(my, height);
         buttons.frame(mouseX, mouseY);
@@ -443,7 +442,7 @@ public final class RtpMapScreen extends Screen {
         return viewportSize / 2.0 + (value - viewportSize / 2.0) / scale;
     }
     private static float scaleAt(int step) {
-        return SidebarMotion.WINDOW_START_SCALE + (1 - SidebarMotion.WINDOW_START_SCALE) * step / SidebarMotion.WINDOW_SCALE_STEPS;
+        return UiMotion.WINDOW_START_SCALE + (1 - UiMotion.WINDOW_START_SCALE) * step / UiMotion.WINDOW_SCALE_STEPS;
     }
     private static float scaledFromCenter(int value, int viewportSize, float scale) {
         return viewportSize / 2f + (value - viewportSize / 2f) * scale;

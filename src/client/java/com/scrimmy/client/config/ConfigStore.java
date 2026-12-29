@@ -4,10 +4,8 @@ import com.google.gson.*;
 import com.scrimmy.client.hud.HudLayout;
 import com.scrimmy.client.module.Module;
 import com.scrimmy.client.module.ModuleManager;
-import com.scrimmy.client.module.Category;
 import com.scrimmy.client.setting.*;
 import com.scrimmy.client.theme.Theme;
-import com.scrimmy.client.theme.PanelState;
 import net.fabricmc.loader.api.FabricLoader;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
@@ -15,8 +13,6 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.util.EnumMap;
-import java.util.Map;
 
 public final class ConfigStore {
     private static final Logger LOG = LoggerFactory.getLogger("ScrimmyClient");
@@ -24,7 +20,6 @@ public final class ConfigStore {
     private final Path path = FabricLoader.getInstance().getConfigDir().resolve("scrimmy-client.json");
     private final Theme theme;
     private final ModuleManager modules;
-    private final Map<Category, PanelState> panels = new EnumMap<>(Category.class);
     private boolean loading;
     private boolean dirty;
     private long lastChange;
@@ -33,7 +28,6 @@ public final class ConfigStore {
 
     public ConfigStore(Theme theme, ModuleManager modules) {
         this.theme = theme; this.modules = modules;
-        resetPanels();
         theme.onChange(this::changed);
         modules.all().forEach(m -> m.onChange(this::changed));
     }
@@ -44,15 +38,6 @@ public final class ConfigStore {
         if (key < GLFW.GLFW_KEY_SPACE || key > GLFW.GLFW_KEY_LAST || key == GLFW.GLFW_KEY_ESCAPE) key = -1;
         if (hudEditorKey != key) { hudEditorKey = key; changed(); }
     }
-    public PanelState panel(Category category) { return panels.get(category); }
-    public void panel(Category category, PanelState state) {
-        if (!state.equals(panels.put(category, state))) changed();
-    }
-    private void resetPanels() {
-        for (Category category : Category.values())
-            panels.put(category, new PanelState(0, 0, true, true));
-    }
-
     private void changed() {
         if (loading) return;
         dirty = true;
@@ -95,21 +80,8 @@ public final class ConfigStore {
                 if (profile.has("hudEditorKey")) hudEditorKey(profile.get("hudEditorKey").getAsInt());
             } catch (RuntimeException ignored) { /* Keep the editor key unbound. */ }
             HudLayout.load(object(profile, "hudPositions"));
-            JsonObject layout = object(profile, "panels");
-            for (Category category : Category.values()) {
-                JsonObject entry = object(layout, category.name());
-                PanelState fallback = panels.get(category);
-                try {
-                    panels.put(category, new PanelState(
-                        entry.has("x") ? entry.get("x").getAsDouble() : fallback.x(),
-                        entry.has("y") ? entry.get("y").getAsDouble() : fallback.y(),
-                        entry.has("open") ? entry.get("open").getAsBoolean() : fallback.open(),
-                        entry.has("automatic") ? entry.get("automatic").getAsBoolean() : entry.isEmpty()));
-                } catch (RuntimeException ignored) { /* Preserve this panel's default. */ }
-            }
         } catch (Exception e) {
             theme.reset();
-            resetPanels();
             guiKey = 344;
             hudEditorKey = -1;
             HudLayout.reset();
@@ -128,7 +100,6 @@ public final class ConfigStore {
     public void reset() {
         loading = true;
         theme.reset();
-        resetPanels();
         guiKey = 344;
         hudEditorKey = -1;
         HudLayout.reset();
@@ -150,14 +121,6 @@ public final class ConfigStore {
         profile.addProperty("guiKey", guiKey);
         profile.addProperty("hudEditorKey", hudEditorKey);
         profile.add("hudPositions", HudLayout.save());
-        JsonObject layout = new JsonObject();
-        for (Category category : Category.values()) {
-            PanelState state = panels.get(category);
-            JsonObject entry = new JsonObject();
-            entry.addProperty("x", state.x()); entry.addProperty("y", state.y()); entry.addProperty("open", state.open()); entry.addProperty("automatic", state.automatic());
-            layout.add(category.name(), entry);
-        }
-        profile.add("panels", layout);
         JsonObject themeJson = new JsonObject();
         for (Setting<?> setting : theme.settings()) writeSetting(themeJson, setting);
         writeSetting(themeJson, theme.colors.choice());

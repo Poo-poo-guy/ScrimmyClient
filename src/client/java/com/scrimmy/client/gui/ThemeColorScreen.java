@@ -56,7 +56,6 @@ final class ThemeColorScreen extends Screen {
     private final Screen parent;
     private final Theme theme;
     private final ConfigStore config;
-    private final boolean fromSidebar;
     private final PanelBlur blur = new PanelBlur();
     private final WheelTexture wheel = new WheelTexture();
     private final Animation expansion = new Animation(), customHover = new Animation(), backHover = new Animation();
@@ -78,12 +77,11 @@ final class ThemeColorScreen extends Screen {
     private boolean custom, invalidHex;
     private Drag drag = Drag.NONE;
 
-    ThemeColorScreen(Screen parent, Theme theme, ConfigStore config, boolean fromSidebar) {
+    ThemeColorScreen(Screen parent, Theme theme, ConfigStore config) {
         super(Component.literal("Accent color"));
         this.parent = parent;
         this.theme = theme;
         this.config = config;
-        this.fromSidebar = fromSidebar;
         Preset selected = theme.colors.selected();
         for (int i = 0; i < PRESETS.length; i++) {
             selection[i] = new Animation(selected == PRESETS[i] ? 1 : 0);
@@ -150,7 +148,7 @@ final class ThemeColorScreen extends Screen {
     }
 
     private boolean animated() {
-        return theme.animations.get() && (!fromSidebar || !theme.guiAnimations.get().equals("Off"));
+        return theme.animations.get();
     }
 
     @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
@@ -161,8 +159,7 @@ final class ThemeColorScreen extends Screen {
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         boolean animate = animated();
         double seconds = AnimationClock.UI.delta() * theme.animationSpeed.get();
-        if (fromSidebar && theme.guiAnimations.get().equals("Fast")) seconds *= SidebarMotion.FAST_MULTIPLIER;
-        customOpacity = SidebarMotion.unit(move(expansion, custom ? 1 : 0, seconds, OPEN_FREQUENCY, animate));
+        customOpacity = UiMotion.unit(move(expansion, custom ? 1 : 0, seconds, OPEN_FREQUENCY, animate));
         Frame shown = frames[Math.round(customOpacity * (frames.length - 1))];
         if (shown != frame) {
             frame = shown;
@@ -205,7 +202,7 @@ final class ThemeColorScreen extends Screen {
             int x = swatchX(i);
             boolean hovered = inside(mx, my, x, SWATCH_Y, SWATCH, SWATCH_HEIGHT);
             float hover = move(swatchHover[i], hovered ? (pressed ? -1 : 1) : 0, seconds, SWATCH_FREQUENCY, animated);
-            float amount = SidebarMotion.unit(move(selection[i], active == PRESETS[i] ? 1 : 0, seconds, SWATCH_FREQUENCY, animated));
+            float amount = UiMotion.unit(move(selection[i], active == PRESETS[i] ? 1 : 0, seconds, SWATCH_FREQUENCY, animated));
             int color = PRESETS[i].color;
             if (hover > 0) color = mix(color, GlassStyle.TEXT, hover * .12f);
             else if (hover < 0) color = mix(color, GlassStyle.TINT, -hover * .12f);
@@ -289,7 +286,7 @@ final class ThemeColorScreen extends Screen {
     }
 
     private static float move(Animation motion, double target, double delta, double frequency, boolean animated) {
-        if (!animated || SidebarMotion.settled(motion, target)) {
+        if (!animated || UiMotion.settled(motion, target)) {
             if (motion.value() != (float) target || motion.velocity() != 0) motion.snap(target);
             return (float) target;
         }
