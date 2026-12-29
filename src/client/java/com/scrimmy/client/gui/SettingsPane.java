@@ -31,9 +31,9 @@ import java.util.Map;
 /** The settings of one module, or of ScrimmyClient+ when the module is null. */
 final class SettingsPane {
     private static final int SETTING = 32, COLOR = UiTokens.COLOR, FOOTER = 34;
-    private static final int TEXT = DockDraw.TEXT, MUTED = DockDraw.MUTED;
+    private static final int TEXT = GuiDraw.TEXT, MUTED = GuiDraw.MUTED;
     private static final ThemeAccent.Preset[] COLOR_SWATCHES = ThemeAccent.Preset.values();
-    private final DockDraw d;
+    private final GuiDraw d;
     private final Theme theme;
     private final ModuleManager modules;
     private final ConfigStore config;
@@ -60,7 +60,7 @@ final class SettingsPane {
     private GuiTransform.Track activeTrack;
     String tooltip;
 
-    SettingsPane(DockDraw d, ModuleManager modules, ConfigStore config, Screen screen, Runnable editHud) {
+    SettingsPane(GuiDraw d, ModuleManager modules, ConfigStore config, Screen screen, Runnable editHud) {
         this.d = d; this.theme = d.theme; this.modules = modules; this.config = config; this.screen = screen;
         island = modules.find(Island.class);
         customSky = modules.find(CustomSky.class);
@@ -119,7 +119,7 @@ final class SettingsPane {
         if (button != 0) return;
         for (Setting<?> setting : entries()) {
             int height = settingHeight(setting);
-            if (DockDraw.inside(mx, my, x, y, w, height)) {
+            if (GuiDraw.inside(mx, my, x, y, w, height)) {
                 settingClick(setting, x, y, w, mx, my, button);
                 return;
             }
@@ -237,7 +237,7 @@ final class SettingsPane {
             d.clipped(g, "Accent color", x + 6, y + 11, w - 33, TEXT);
             d.rounded(g, x + w - 23, y + 8, 16, 16, GlassStyle.radius(GlassStyle.SMALL), theme.accent.get() | 0xff000000);
         } else if (setting instanceof GroupSetting group) {
-            d.clipped(g, group.label(), x + 6, y + 11, w - 24, DockDraw.blend(TEXT, d.accent, visual.group.value()));
+            d.clipped(g, group.label(), x + 6, y + 11, w - 24, GuiDraw.blend(TEXT, d.accent, visual.group.value()));
             d.text(g, group.get() ? "-" : "+", x + w - 15, y + 11, MUTED);
         } else if (setting instanceof SeedSetting seed) {
             d.clipped(g, seed.label(), x + 5, y + 4, w - 10, TEXT);
@@ -266,7 +266,7 @@ final class SettingsPane {
                 float covered = Math.clamp(1 - Math.abs(at - i), 0, 1);
                 String option = mode.options().get(i);
                 d.ink(g, option, x + 5 + i * part + (part - ClientFonts.width(option)) / 2, y + 22,
-                        DockDraw.blend(MUTED, 0xff0b0e13, covered));
+                        GuiDraw.blend(MUTED, 0xff0b0e13, covered));
             }
         } else if (setting instanceof ModeSetting mode) {
             d.clipped(g, setting.label(), x + 5, y + 4, w - 24, TEXT);
@@ -346,10 +346,10 @@ final class SettingsPane {
         float state = visual.options[index].value();
         float hover = d.hover(visual.optionHover[index], d.hovered(g, mx, my, x + 2, y + 1, w - 4, 18));
         int row = GlassStyle.row(hover);
-        int fill = DockDraw.blend(row, GlassStyle.selected(row, d.accent), .45f * state);
+        int fill = GuiDraw.blend(row, GlassStyle.selected(row, d.accent), .45f * state);
         d.rounded(g, x + 2, y + 1, w - 4, 18, d.corner(6), fill);
         d.clipped(g, visual.optionLabels[index * 2 + (selected ? 1 : 0)], x + 5, y + 6, w - 10,
-                DockDraw.blend(MUTED, d.accent, state));
+                GuiDraw.blend(MUTED, d.accent, state));
     }
 
     private void renderColor(GuiGraphics g, int color, String label, Setting<?> setting, int x, int y, int w) {

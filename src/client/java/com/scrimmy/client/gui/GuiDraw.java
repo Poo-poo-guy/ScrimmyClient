@@ -10,15 +10,15 @@ import com.scrimmy.client.theme.Theme;
 import com.scrimmy.client.util.GuiTransform;
 import net.minecraft.client.gui.GuiGraphics;
 
-/** Drawing, hit testing and motion shared by the dock and its settings card. */
-final class DockDraw {
+/** Drawing, hit testing and motion shared by the panels and their settings. */
+final class GuiDraw {
     static final int TEXT = GlassStyle.TEXT, MUTED = GlassStyle.MUTED;
     final Theme theme;
     GuiTransform transform;
     float opacity = 1, dt;
     int accent;
 
-    DockDraw(Theme theme) { this.theme = theme; }
+    GuiDraw(Theme theme) { this.theme = theme; }
 
     float motion(Animation animation, double target) {
         if (!theme.animations.get()) { animation.snap(target); return animation.value(); }
