@@ -14,7 +14,6 @@ import com.scrimmy.client.module.visual.Island;
 import com.scrimmy.client.module.visual.LuckyRoll;
 import com.scrimmy.client.module.basefinding.SoundFinder;
 import com.scrimmy.client.module.basefinding.ActivityLog;
-import com.scrimmy.client.module.basefinding.ChunkFinderV2;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 
@@ -26,9 +25,7 @@ class ModuleSettingsTest {
         ModuleManager source = new ModuleManager(), target = new ModuleManager();
         for (int i = 0; i < source.all().size(); i++) {
             Module module = source.all().get(i), restored = target.all().get(i);
-            // V2 needs independently weighted features; tuning stays in collapsed groups.
-            if (module instanceof ChunkFinderV2) assertTrue(module.settings().size() <= 21, module.name());
-            else if (module instanceof Island island) {
+            if (module instanceof Island island) {
                 assertTrue(module.settings().stream().filter(island::settingVisible)
                         .filter(s -> !s.key().startsWith("source:")).count() <= 42, module.name());
                 island.islandStyle.set("Slim");
@@ -223,7 +220,7 @@ class ModuleSettingsTest {
         BlockESPModule module = new BlockESPModule();
         SettingCodec.read(ModuleSettings.migrate(module.name(), old), module.groups);
         assertEquals(List.of("Beds"), module.groups.get());
-        assertFalse(ModuleSettings.bool(new JsonObject(), "cfEnabled", false));
-        old.add("cfEnabled", new JsonObject()); assertTrue(ModuleSettings.bool(old, "cfEnabled", true));
+        assertFalse(ModuleSettings.bool(new JsonObject(), "enabled", false));
+        old.add("enabled", new JsonObject()); assertTrue(ModuleSettings.bool(old, "enabled", true));
     }
 }

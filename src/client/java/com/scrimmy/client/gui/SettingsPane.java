@@ -225,18 +225,7 @@ final class SettingsPane {
         // A segmented control or slider sits inside its row, so the highlight has to wrap all of it.
         boolean whole = setting instanceof NumberSetting || setting instanceof ModeSetting choice && segmented(choice, w);
         highlight(g, hover, x, y, w, whole ? h : Math.min(h, headHeight(setting, w)));
-        if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks) {
-            var rows = ranks.module.visible();
-            d.clipped(g, "Best chunks", x + 5, y + 6, w - 10, TEXT);
-            if (rows.isEmpty()) d.clipped(g, "No scores above minimum", x + 5, y + 25, w - 10, MUTED);
-            for (int i = 0; i < Math.min(5, rows.size()); i++) {
-                var row = rows.get(i); int ry = y + 22 + i * 34;
-                float rowHover = d.hover(visual.rankedHover[i], d.hovered(g, mx, my, x + 2, ry, w - 4, 31));
-                d.rounded(g, x + 2, ry, w - 4, 31, d.corner(6), GlassStyle.row(rowHover));
-                d.clipped(g, row.x() + ", " + row.z() + "  " + Math.round(row.score()) + "/100", x + 6, ry + 3, w - 12, TEXT);
-                d.clipped(g, "Send to DrillTrail", x + 6, ry + 17, w - 12, MUTED);
-            }
-        } else if (setting == theme.accent) {
+        if (setting == theme.accent) {
             d.fit(g, "Accent color", x + 5, y + 6, w - 26, TEXT);
             swatch(g, x + w - 17, y + 5, theme.accent.get() | 0xff000000);
         } else if (setting instanceof GroupSetting group) {
@@ -417,12 +406,7 @@ final class SettingsPane {
         if (button != 0) return;
         if (setting == theme.accent) {
             minecraft.setScreen(new ThemeColorScreen(screen, theme, config));
-        } else if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks) {
-            int row = (int)(my - y - 22) / 34;
-            var rows = ranks.module.visible();
-            if (my >= y + 22 && row >= 0 && row < Math.min(5, rows.size())) ranks.module.sendToDrillTrail(rows.get(row));
-        }
-        else if (setting instanceof GroupSetting group) group.toggle();
+        } else if (setting instanceof GroupSetting group) group.toggle();
         else if (setting instanceof SeedSetting seed) minecraft.setScreen(new SeedInputScreen(seed, screen));
         else if (setting instanceof ActionSetting action) action.run();
         else if (setting instanceof com.scrimmy.client.island.IslandTextSetting text) { islandText = text; islandInput = text.get(); }
@@ -517,8 +501,6 @@ final class SettingsPane {
         else if (setting instanceof NumberSetting) height = SLIDER;
         else if (setting instanceof SeedSetting || setting instanceof com.scrimmy.client.island.IslandTextSetting) height = STACKED;
         else height = headHeight(setting, width);
-        if (setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting ranks)
-            height = 22 + Math.max(1, Math.min(5, ranks.module.visible().size())) * 34;
         float expansion = Math.clamp(controls.get(setting).expansion.value(), 0, 1);
         if (setting instanceof ColorSetting && setting != theme.accent) height += Math.round(PICKER * expansion);
         else if (setting instanceof BlockListSetting blocks) height += Math.round((20 + blocks.get().size() * OPTION + (blocks.get().isEmpty() ? 0 : OPTION + PICKER)) * expansion);
@@ -557,7 +539,7 @@ final class SettingsPane {
         final Animation expansion = new Animation(), hover = new Animation(), toggle, group, label;
         final Animation slide;
         final Animation[] fills = {new Animation(), new Animation(), new Animation(), new Animation(), new Animation()};
-        final Animation[] options, optionHover, rankedHover;
+        final Animation[] options, optionHover;
         final String[] optionLabels;
         ControlVisual(Setting<?> setting) {
             int initialColor = setting instanceof ColorSetting c ? c.get()
@@ -572,8 +554,6 @@ final class SettingsPane {
             options = new Animation[count];
             optionHover = new Animation[count];
             optionLabels = new String[count * 2];
-            rankedHover = setting instanceof com.scrimmy.client.module.basefinding.ChunkFinderV2.RankedSetting
-                    ? new Animation[]{new Animation(), new Animation(), new Animation(), new Animation(), new Animation()} : null;
             for (int i = 0; i < count; i++) {
                 boolean selected = setting instanceof ModeSetting mode ? mode.options().get(i).equals(mode.get())
                     : setting instanceof MultiSelectSetting multi && multi.get().contains(multi.options().get(i));

@@ -1,6 +1,6 @@
 # ClickGUI appearance and motion
 
-The existing five category panels, module settings, keybinds, panel positions, and `ScrimmyClient+` entry remain in the existing `ClickGui` and config architecture. Module scanning/combat/world behavior is unchanged. The changes in module files only rename ChunkFinder and select the font for messages.
+The existing five category panels, module settings, keybinds, panel positions, and `ScrimmyClient+` entry remain in the existing `ClickGui` and config architecture. Module scanning/combat/world behavior is unchanged. The changes in module files only select the font for messages.
 
 ## Files and extension points
 
@@ -13,7 +13,6 @@ The existing five category panels, module settings, keybinds, panel positions, a
 - `theme/FontCatalog.java`: explicit font paths and selectable names; no directory scanning. `render/ClientFonts.java` caches fractional text layouts, runtime GPOS kerning, and cross-fades. `font/FontFace.java` rasterizes outlines with antialiasing and fractional metrics. `font/DistanceField.java` builds exact signed distances with an 8-texel range and 11-texel padding. `render/SdfFonts.java` bakes all families off-thread, uploads one 1-MiB page per frame, caches two viewport generations, and keeps the last atlas visible during replacement. Notes and notifications use the same glyph source through Minecraft's font API.
 - `mixin/GameRendererMixin.java`: samples the UI clock and starts pooled rendering once per frame. `FontAccessor.java` gives text-entry widgets the selected TrueType provider; `FontSourceMixin` routes client font IDs to their SDF glyphs and `GlyphSamplerMixin` replaces NEAREST with LINEAR only for those glyphs. `ScrimmyClient.java` registers reload/shutdown cleanup after Minecraft's font reloader.
 - Client renderers route their text through `ClientFonts`, and recompute nametag/notification bounds during font fades.
-- `config/ConfigStore.java` and `ModuleSettings.java`: read the old `Basefinding` module entry as `ChunkFinder`, retaining enabled state, keybind, settings, and extra data. The canonical entry wins if both exist. Normal saving writes `ChunkFinder`. The category remains `Basefinding`; the existing detection-storage directory remains readable.
 
 ## Fonts
 

@@ -5,7 +5,6 @@ import com.scrimmy.client.hud.HudLayout;
 import com.scrimmy.client.theme.GlassStyle;
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.basefinding.DrillTrail;
-import com.scrimmy.client.setting.GradientSetting;
 import com.scrimmy.client.trail.*;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.*;
@@ -42,10 +41,9 @@ public final class DrillTrailRenderer implements AutoCloseable {
     private record SegmentKey(long a, long b, int sample) {}
     private record Edge(long[] points, int index, double distance, double along, boolean reverse) {}
     private static final class Segment {
-        double ax, ay, az, bx, by, bz, along, alpha, visited, boost;
+        double ax, ay, az, bx, by, bz, along, alpha, visited;
         boolean wanted, targetVisited, plugged, built, smart;
         long previous,next;
-        double targetBoost;
     }
     private static final class Marker {
         TunnelNetwork.Marker data;
@@ -101,9 +99,6 @@ public final class DrillTrailRenderer implements AutoCloseable {
                 long b = points[i], c = points[i + 1];
                 long d = points[i + 2 == points.length && closed ? 1 : Math.min(points.length - 1, i + 2)];
                 boolean visited = module.memory.visited(b) && module.memory.visited(c);
-                int bx = (int)Math.floor((TrailMath.x(b) + TrailMath.x(c) + 1) * .5) >> 4;
-                int bz = (int)Math.floor((TrailMath.z(b) + TrailMath.z(c) + 1) * .5) >> 4;
-                double score = module.smart()?module.baseScore(bx, bz):0;
                 for (int step = 0; step < SPLINE_STEPS; step++) {
                     SegmentKey key = new SegmentKey(Math.min(b, c), Math.max(b, c), b < c ? step : SPLINE_STEPS - 1 - step);
                     Segment v = cache.get(key);
@@ -119,7 +114,7 @@ public final class DrillTrailRenderer implements AutoCloseable {
                     }
                     v.plugged=module.network().plugs().contains(b)||module.network().plugs().contains(c);
                     v.along = (edge.along + t * TrailMath.distance(b, c)) * (edge.reverse ? -1 : 1);
-                    v.targetVisited = visited; v.targetBoost = score >= 75 ? score / 100 : 0; v.wanted = true;
+                    v.targetVisited = visited; v.wanted = true;
                 }
             }
             List<TunnelNetwork.Marker> nearby = new ArrayList<>();
@@ -180,19 +175,17 @@ public final class DrillTrailRenderer implements AutoCloseable {
         for (Segment v : segments) {
             v.alpha += ((v.wanted && module.enabled() ? 1 : 0) - v.alpha) * response;
             v.visited += ((v.targetVisited && module.dimVisited.get() ? 1 : 0) - v.visited) * response;
-            v.boost += (v.targetBoost - v.boost) * response;
             double mx = (v.ax + v.bx) * .5 - cx, my = (v.ay + v.by) * .5 - cy, mz = (v.az + v.bz) * .5 - cz;
             double distance = Math.sqrt(mx * mx + my * my + mz * mz);
             double opacity = v.alpha * TrailMath.fade(distance, range, FADE_START_FRACTION) * (1 - v.visited * (1 - VISITED_OPACITY));
             if (opacity < .003 || !frustum.testSphere((float)mx, (float)my, (float)mz, 2)) continue;
             double pulse = module.showDirection.get() ? Math.pow(Math.max(0, Math.sin(v.along * 1.8 - seconds * 3)), 6) : 0;
-            opacity *= (.65 + .25 * pulse + .1 * v.boost)*(v.plugged?.38:1);
-            int color = GradientSetting.mix(accent, 0xffffffff, .3 * v.boost);
+            opacity *= (.65 + .25 * pulse)*(v.plugged?.38:1);
             float ax = (float)(v.ax - cx), ay = (float)(v.ay - cy), az = (float)(v.az - cz);
             float bx = (float)(v.bx - cx), by = (float)(v.by - cy), bz = (float)(v.bz - cz);
-            geometry.line(ax, ay, az, bx, by, bz, alpha(color, opacity * .08), 10);
-            geometry.line(ax, ay, az, bx, by, bz, alpha(color, opacity * .23), 4.5f);
-            geometry.line(ax, ay, az, bx, by, bz, alpha(color, opacity), (float)(1.4 + v.boost * .8));
+            geometry.line(ax, ay, az, bx, by, bz, alpha(accent, opacity * .08), 10);
+            geometry.line(ax, ay, az, bx, by, bz, alpha(accent, opacity * .23), 4.5f);
+            geometry.line(ax, ay, az, bx, by, bz, alpha(accent, opacity), 1.4f);
         }
         for (Marker v : markers) {
             boolean visible = module.enabled() && v.wanted && module.smart();

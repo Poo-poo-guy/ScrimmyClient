@@ -14,8 +14,6 @@ final class ModuleDescriptions {
             Map.entry("AntiVanish", "Flag nearby spectators and missing tab entries."),
             Map.entry("LogoutGhosts", "Mark where players last logged out."),
             Map.entry("Freecam", "Move the camera independently through blocks."),
-            Map.entry("ChunkFinder", "Estimate base locations from amethyst growth."),
-            Map.entry("ChunkFinder V2", "Rank chunks by signs of player activity."),
             Map.entry("DrillTrail", "Follow mined tunnels toward new leads."),
             Map.entry("ActivityV2", "Guess where players are from old mobs."),
             Map.entry("SoundFinder", "Locate tracked sounds through terrain."),

@@ -71,7 +71,6 @@ Other similarly named APIs inspected:
   local module lists; Fabric lifecycle/render/resource callbacks elsewhere only
   register local listeners.
 - `/workspace/ScrimmyClient/src/client/java/com/scrimmy/client/basefinding/DrillTrailScanner.java`,
-  `/workspace/ScrimmyClient/src/client/java/com/scrimmy/client/basefinding/ChunkFinderScanner.java`,
   and `/workspace/ScrimmyClient/src/client/java/com/scrimmy/client/module/visual/BlockESPModule.java`:
   iterate/query existing vanilla block registry entries; they never add entries.
 

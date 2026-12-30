@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
 
 /** Public event API. No module-toggle listener is installed here. */
 public final class IslandManager {
-    public static final String DRILL_TRAIL = "DrillTrail", CHUNK_FINDER = "ChunkFinder";
+    public static final String DRILL_TRAIL = "DrillTrail";
     public static final String ACTIVITY_LOG = "ActivityLog", AUTO_TOTEM = "AutoTotem";
     public static final String PACKET_LAB = "PacketLab";
     public static final String LUCKY_ROLL = "LuckyRoll", FORTUNE = "Fortune";

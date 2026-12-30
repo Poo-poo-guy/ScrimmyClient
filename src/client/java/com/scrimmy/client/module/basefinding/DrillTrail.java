@@ -1,6 +1,5 @@
 package com.scrimmy.client.module.basefinding;
 
-import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.basefinding.DrillTrailScanner;
 import com.scrimmy.client.basefinding.DrillTrailIsland;
 import com.scrimmy.client.island.IslandManager;
@@ -36,15 +35,6 @@ public final class DrillTrail extends Module {
     private Future<TunnelNetwork.Network> task;
     private TunnelNetwork.Network network = TunnelNetwork.Network.EMPTY;
     private ClientLevel world;
-    public record DrillTarget(int x, int z) {}
-    private DrillTarget drillTarget;
-
-    /** Local, session-scoped destination. Setting it never toggles or retunes DrillTrail. */
-    public void setDrillTarget(int chunkX, int chunkZ) {
-        drillTarget = new DrillTarget(chunkX, chunkZ);
-    }
-    public DrillTarget drillTarget() { return drillTarget; }
-    public void clearDrillTarget() { drillTarget = null; }
     private boolean dirty = true;
     private int ticks;
 
@@ -60,11 +50,6 @@ public final class DrillTrail extends Module {
     public boolean smart() { return "Smart".equals(mode.get()); }
     public ClientLevel world() { return world; }
     public TunnelNetwork.Network network() { return network; }
-    /** Optional read-only integration; DrillTrail never enables or changes Chunk Finder. */
-    public double baseScore(int x, int z) {
-        Basefinding finder = ScrimmyClient.MODULES.find(Basefinding.class);
-        return !smart() || finder == null ? 0 : finder.scoreAtChunk(x, z);
-    }
     @Override public void initialize() {
         scanner = new DrillTrailScanner(this); scanner.initialize();
         renderer = new DrillTrailRenderer(this); renderer.initialize();
@@ -85,7 +70,7 @@ public final class DrillTrail extends Module {
     private void session(ClientLevel next) {
         if (next == world) return;
         if (task != null) task.cancel(true); task = null;
-        world = next; drillTarget = null; memory.clear(); network = TunnelNetwork.Network.EMPTY; dirty = true; ticks = 0;
+        world = next; memory.clear(); network = TunnelNetwork.Network.EMPTY; dirty = true; ticks = 0;
         island.reset();
         if (scanner != null) scanner.reset(next);
         if (renderer != null) renderer.clear();

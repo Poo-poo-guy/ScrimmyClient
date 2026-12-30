@@ -11,7 +11,7 @@ class IslandSettingsTest {
     @Test void sourceMutesAndAllControlsPersistIncludingUnknownSources() {
         Island source = new Island(), restored = new Island();
         assertEquals(Category.VISUAL,source.category()); assertFalse(source.enabled()); assertFalse(source.sound.get());
-        for (String name : new String[]{"DrillTrail", "ChunkFinder", "ActivityLog", "AutoTotem", "LuckyRoll", "Fortune"}) {
+        for (String name : new String[]{"DrillTrail", "ActivityLog", "AutoTotem", "LuckyRoll", "Fortune"}) {
             var setting = source.settings().stream().filter(s -> s.key().equals("source:" + name)).findFirst().orElseThrow();
             assertEquals("sources", setting.group().key());
             assertEquals(true, setting.get());
@@ -54,6 +54,11 @@ class IslandSettingsTest {
         assertEquals(1.25, restored.slimSpeed.get(), .00001);
         assertEquals(75.0, restored.slimRoundness.get());
         assertEquals(1.5, restored.scale.get(), .00001);
+    }
+    @Test void savedSourceOfARemovedModuleIsNotRestored() {
+        Island module = new Island(); JsonObject saved = new JsonObject(); saved.addProperty("ChunkFinder", false);
+        module.extraConfig(saved);
+        assertTrue(module.settings().stream().noneMatch(s -> s.key().equals("source:ChunkFinder")));
     }
     @Test void disableClearsPendingWorkAndSourceMuteRemovesActiveMessages() {
         Island module = new Island(); module.enabled(true); long epoch = module.epoch;

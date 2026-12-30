@@ -52,7 +52,7 @@ public final class DrillTrailScanner implements AutoCloseable {
             public void error(String message, Throwable error) { module.error(message, error); }
         });
     }
-    public DrillTrailScanner(Consumer module) { this.module = module; }
+    private DrillTrailScanner(Consumer module) { this.module = module; }
     public void initialize() {
         for (Block block : BuiltInRegistries.BLOCK) for (BlockState state : block.getStateDefinition().getPossibleStates()) {
             byte kind = state.isAir() ? AIR : state.is(Blocks.LAVA) ? LAVA : state.is(Blocks.WATER) ? WATER

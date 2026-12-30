@@ -65,8 +65,6 @@ public final class ConfigStore {
                 module.beginRestore();
                 JsonObject entry = ModuleSettings.entry(moduleJson, module.name());
                 boolean enabled = ModuleSettings.bool(entry, "enabled", module.defaultEnabled());
-                if (module.name().equals("ChunkFinder"))
-                    enabled &= ModuleSettings.bool(object(entry, "settings"), "cfEnabled", true);
                 module.enabled(enabled);
                 if (entry.has("keybind")) module.keybind(entry.get("keybind").getAsInt());
                 JsonObject values = ModuleSettings.migrate(module.name(), object(entry, "settings"));
