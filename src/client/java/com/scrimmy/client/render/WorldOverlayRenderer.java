@@ -20,7 +20,7 @@ import java.nio.*;
 import java.util.*;
 import java.util.function.Supplier;
 
-/** Shared through-wall geometry and anti-aliased screen-width lines, extracted from Chunk Finder. */
+/** Shared through-wall geometry and anti-aliased screen-width lines. */
 public final class WorldOverlayRenderer implements AutoCloseable {
     private static final VertexFormat FORMAT = VertexFormat.builder()
             .add("Position", VertexFormatElement.POSITION).add("Color", VertexFormatElement.COLOR)

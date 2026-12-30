@@ -7,7 +7,6 @@
     "FontSourceMixin",
     "GlyphSamplerMixin",
     "ClientPacketListenerMixin",
-    "ClientLevelMixin",
     "LevelChunkMixin",
     "CameraMixin",
     "MouseHandlerMixin",

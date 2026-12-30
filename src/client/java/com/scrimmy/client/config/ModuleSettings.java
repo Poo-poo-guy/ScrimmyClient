@@ -10,7 +10,6 @@ public final class ModuleSettings {
     /** The canonical key wins if a config contains both names. */
     public static JsonObject entry(JsonObject modules, String name) {
         JsonElement value = modules.get(name);
-        if (value == null && name.equals("ChunkFinder")) value = modules.get("Basefinding");
         return value != null && value.isJsonObject() ? value.getAsJsonObject() : new JsonObject();
     }
 
@@ -52,14 +51,6 @@ public final class ModuleSettings {
                 try { values.addProperty("skyStarDensity", values.get("density").getAsDouble() * 100); }
                 catch (RuntimeException ignored) { }
             }
-        }
-        if ((module.equals("ChunkFinder") || module.equals("Basefinding"))) {
-            if (!values.has("cfRange") && values.has("cfDistance")) {
-                try { values.addProperty("cfRange", values.get("cfDistance").getAsDouble() / 16); }
-                catch (RuntimeException ignored) { }
-            }
-            if (!values.has("cfHighlightChunks") && (values.has("cfFill") || values.has("cfOutline")))
-                values.addProperty("cfHighlightChunks", bool(values, "cfFill", true) || bool(values, "cfOutline", true));
         }
         if (module.equals("BlockESP") && !values.has("blockGroups")) {
             JsonArray groups = new JsonArray();

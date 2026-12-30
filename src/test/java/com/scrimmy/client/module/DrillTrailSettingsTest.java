@@ -23,7 +23,6 @@ class DrillTrailSettingsTest {
         restored.settings().forEach(s->SettingCodec.read(new JsonObject(),s));assertEquals(160,restored.range.get());
         JsonObject old=new JsonObject();old.addProperty("markLeads",false);old.addProperty("hintHud",true);old.addProperty("mode","broken");
         restored.settings().forEach(s->SettingCodec.read(old,s));assertEquals("Smart",restored.mode.get());
-        assertEquals(0,new Basefinding().scoreAtChunk(0,0));
         assertNotNull(new ModuleManager().find(DrillTrail.class));
     }
 }

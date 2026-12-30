@@ -117,7 +117,6 @@ public final class Island extends Module {
         group("sources", "Sources", false);
         settings().getLast().tooltip("Mute individual event sources; new sources start enabled.");
         registerSource(IslandManager.DRILL_TRAIL);
-        registerSource(IslandManager.CHUNK_FINDER);
         registerSource(IslandManager.ACTIVITY_LOG);
         registerSource(IslandManager.AUTO_TOTEM);
         registerSource(IslandManager.LUCKY_ROLL);
@@ -168,6 +167,7 @@ public final class Island extends Module {
     }
     @Override public void extraConfig(JsonObject json) {
         for (var entry : json.entrySet()) {
+            if ("ChunkFinder".equals(entry.getKey())) continue;
             try { registerSource(entry.getKey()).set(entry.getValue().getAsBoolean()); } catch (RuntimeException ignored) { }
         }
     }

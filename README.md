@@ -35,15 +35,9 @@ Range is spherical, up to 256 blocks, within chunks already loaded by the game. 
 
 World changes, disconnects, and disable release caches and render buffers. Chunk events handle packet reloads/unloads; one client-only mixin on the verified 1.21.11 `LevelChunk.setBlockState` handles server changes and local prediction. Fades and pulse use elapsed time; camera-relative vertices avoid precision jitter. Unit/regression tests cover bit traversal, nearest selection/cap/pool reuse, list validation, and config/color round trips. The full Gradle build passes, and the new shaders were compiled, linked, and drawn offscreen with Mesa OpenGL. Visual appearance, hardware FPS, multiplayer prediction behavior, and third-party renderer/shader compatibility still require in-game checks; no fixed FPS guarantee is possible across hardware and settings.
 
-## Chunk Finder
-
-In Basefinding, enable the module to mark nearby amethyst geodes and estimate the likely base area from their growth. Grown geodes add support within nine chunks; ungrown geodes narrow the area. The best chunk has a distinct highlight and Best estimate tag; secondary tags show Base chance and a score out of 100. These are relative scores, not calibrated probabilities.
-
-Show Geodes, Highlight Chunks, Nametags, Minimum Score and Range are the only extra controls. Color and glass styling follow the client theme. See [CHUNKFINDER.md](CHUNKFINDER.md) for scoring/rendering details and [SETTINGS-CLEANUP.md](SETTINGS-CLEANUP.md) for the per-module audit and config migrations.
-
 ## DrillTrail
 
-Enable **Basefinding → DrillTrail** to follow 3×3 tunnels with a smooth glowing center line. **Normal** finds clean passages, simple turns and stairs with direction pulses, visited dimming and glass length tags. **Smart** (default) extends the same detector with aligned plug bridging, frequent zig-zags, lead/hazard markers, a glass lead HUD and optional Chunk Finder score brightening.
+Enable **Basefinding → DrillTrail** to follow 3×3 tunnels with a smooth glowing center line. **Normal** finds clean passages, simple turns and stairs with direction pulses, visited dimming and glass length tags. **Smart** (default) extends the same detector with aligned plug bridging, frequent zig-zags, lead/hazard markers, and a glass lead HUD.
 
 The six controls are Mode, Range, Minimum Length, Dim Visited, Show Direction and Nametags. Each connected tunnel gets one tag with its walked length, a **+** for unknown continuation, or the remaining **blocks ahead** when inside. Dirty-chunk/neighbor-strip caching, grid seeds, packed bitmaps and worker analysis accelerate rescanning. Trails and visits survive chunk unloads within the session and clear on world/server changes. See [DRILLTRAIL.md](DRILLTRAIL.md) for timings, validation, constants and limits.
 
@@ -59,4 +53,4 @@ GUI panels, controls, borders, tooltips, and scrollbars use the existing derivat
 
 Particles use procedural antialiased SDF geometry, with no texture atlas. All particles/trail samples are pooled. Fixed 50 ms simulation plus interpolated position/rotation makes motion independent of rendering FPS. Distance/frustum/alpha culling and a fixed 512-particle cap bound work. Camera-relative vertices are built during Fabric's extraction phase; reused CPU buffers and rotating GPU buffers draw the whole effect in at most two passes (additive light and normal alpha). Depth testing is enabled unless Through walls is selected; particles do not write depth. Normal particles are sorted back to front. GPU/CPU buffers are released on disable, disconnect, world change, and shutdown; Minecraft owns registered shader pipelines and shared index buffers.
 
-`./gradlew build` runs setting/config-migration, base-likelihood scoring, geode/tunnel analysis, trail memory, particle-math/pooling, AutoTotem slot-search, panel-layout, and GUI-transform regression tests. Hardware performance, multiplayer packet behavior, Retina sharpness, and visual compatibility with shader/renderer mods require in-game testing. See [TESTING.md](TESTING.md) for the checklist and changed-file map.
+`./gradlew build` runs setting/config-migration, tunnel analysis, trail memory, particle-math/pooling, AutoTotem slot-search, panel-layout, and GUI-transform regression tests. Hardware performance, multiplayer packet behavior, Retina sharpness, and visual compatibility with shader/renderer mods require in-game testing. See [TESTING.md](TESTING.md) for the checklist and changed-file map.

@@ -11,7 +11,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import java.util.*;
 
-/** Chunk Finder's glass pill primitives, projection and overlap policy, with tick-prepared text. */
+/** Glass pill primitives, projection and overlap policy, with tick-prepared text. */
 final class DrillTrailNametags {
     static final int MAX_TAGS=48;
     static final double MIN_SCALE=.75, MAX_SCALE=1.2, FADE_START=.65, INSIDE_TAG_AHEAD=4;

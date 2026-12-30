@@ -2,7 +2,6 @@ package com.scrimmy.client.mixin;
 
 import com.scrimmy.client.ScrimmyClient;
 import com.scrimmy.client.module.visual.HitParticles;
-import com.scrimmy.client.module.basefinding.Basefinding;
 import com.scrimmy.client.module.basefinding.DrillTrail;
 import com.scrimmy.client.module.basefinding.SoundFinder;
 import com.scrimmy.client.module.client.PacketLab;
@@ -42,14 +41,9 @@ abstract class ClientPacketListenerMixin {
         PacketLab.recordChunkSize(packet);
         PacketLab.recordPalette(packet);
         PacketLab.recordBlockCount(packet);
-        Basefinding module = ScrimmyClient.MODULES.find(Basefinding.class);
-        if (module != null && module.scanner != null)
-            module.scanner.changed(Minecraft.getInstance().level, packet.getX(), packet.getZ());
         DrillTrail drill = ScrimmyClient.MODULES.find(DrillTrail.class);
         if (drill != null && drill.scanner != null)
             drill.scanner.changed(Minecraft.getInstance().level, packet.getX(), packet.getZ());
-        var v2 = ScrimmyClient.MODULES.find(com.scrimmy.client.module.basefinding.ChunkFinderV2.class);
-        if (v2 != null && v2.enabled()) v2.changed(Minecraft.getInstance().level, packet.getX(), packet.getZ());
     }
     @Inject(method = "handleDamageEvent", at = @At("TAIL"))
     private void scrimmy$damage(ClientboundDamageEventPacket packet, CallbackInfo ci) {
